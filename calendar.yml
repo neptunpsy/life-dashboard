@@ -1,0 +1,21 @@
+name: Kalender-Sync
+on:
+  schedule:
+    - cron: "17 * * * *"   # jede Stunde
+  workflow_dispatch:        # Button "Run workflow" zum manuellen Testen
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install icalendar recurring-ical-events requests tzdata
+      - run: python sync/sync_calendar.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          ANON_KEY: ${{ secrets.ANON_KEY }}
+          APP_EMAIL: ${{ secrets.APP_EMAIL }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+          ICAL_URLS: ${{ secrets.ICAL_URLS }}
