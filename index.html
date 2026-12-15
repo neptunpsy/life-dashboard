@@ -175,6 +175,7 @@
           <div data-fn="accBar" class="hidden"></div>
           <div data-fn="msg" class="hidden text-sm rounded-lg px-4 py-2"></div>
 
+          <!-- Übersicht -->
           <section data-fn="p-uebersicht" class="space-y-5">
             <label data-fn="drop" class="block cursor-pointer rounded-xl border-2 border-dashed border-slate-700 bg-slate-900 px-4 py-5 text-center text-sm text-slate-400 hover:border-teal-500">
               PostFinance-CSV hierher ziehen oder klicken zum Auswählen
@@ -214,10 +215,10 @@
               <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-slate-800">
                 <div class="flex flex-wrap items-center gap-2">
                   <div class="fd-lbl">Transaktionen <span data-fn="cnt" class="text-slate-500"></span></div>
-                  <button data-fn="addTx" type="button" class="fd-btn-p !py-1 !text-xs">+ Buchung</button>
+                  <button data-fn="addTx" type="button" class="fd-btn-p !py-1 !text-xs">+ Buchung hinzufügen</button>
                   <button data-fn="findDup" type="button" class="fd-btn !py-1 !text-xs">Duplikate prüfen</button>
                 </div>
-                <label class="text-xs text-slate-400 flex items-center gap-1.5"><input data-fn="all" type="checkbox" checked> Gleiche Buchungstexte mitanpassen</label>
+                <label class="text-xs text-slate-400 flex items-center gap-1.5"><input data-fn="all" type="checkbox" checked> Beim Ändern auch Buchungen mit gleichem Buchungstext anpassen</label>
               </div>
               <div class="flex flex-wrap items-center gap-2 px-5 py-2 border-b border-slate-800 text-sm">
                 <input data-fn="q" type="search" placeholder="Im Buchungstext suchen …" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100 w-full sm:w-72">
@@ -234,12 +235,13 @@
             </div>
           </section>
 
+          <!-- Analyse -->
           <section data-fn="p-stat" class="hidden space-y-5">
-            <div class="fd-card"><div class="fd-lbl mb-2">Ausgaben pro Kategorie und Monat <span class="text-slate-500">(letzte 12 Monate)</span></div><div class="relative h-72"><canvas data-fn="c4"></canvas></div></div>
+            <div class="fd-card"><div class="fd-lbl mb-2">Ausgaben pro Kategorie und Monat <span class="text-slate-500">(letzte 12 Monate mit Daten)</span></div><div class="relative h-72"><canvas data-fn="c4"></canvas></div></div>
             <div class="grid lg:grid-cols-2 gap-4">
               <div class="fd-card !p-0 overflow-hidden">
                 <div class="px-5 py-3 border-b border-slate-800"><div data-fn="cmpTitle" class="font-medium">Monat gegenüber Durchschnitt</div><p data-fn="cmpNote" class="text-xs text-slate-400 mt-0.5"></p></div>
-                <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2 font-medium">Kategorie</th><th class="px-3 py-2 text-right font-medium">Monat</th><th class="px-3 py-2 text-right font-medium">Ø davor</th><th class="px-4 py-2 text-right font-medium">Diff</th></tr></thead><tbody data-fn="cmpRows"></tbody></table></div>
+                <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2 font-medium">Kategorie</th><th class="px-3 py-2 text-right font-medium">Monat</th><th class="px-3 py-2 text-right font-medium">Ø davor</th><th class="px-4 py-2 text-right font-medium">Differenz</th></tr></thead><tbody data-fn="cmpRows"></tbody></table></div>
               </div>
               <div class="fd-card !p-0 overflow-hidden">
                 <div class="px-5 py-3 border-b border-slate-800 font-medium">Entwicklung pro Jahr</div>
@@ -248,8 +250,8 @@
             </div>
             <div class="fd-card !p-0 overflow-hidden">
               <div class="flex flex-wrap items-end justify-between gap-3 px-5 py-4 border-b border-slate-800">
-                <div><div class="font-medium">Abos & wiederkehrende Zahlungen</div><p class="text-xs text-slate-400 mt-0.5">Mindestens 3x im gleichen Rhythmus oder Kategorie «Abos».</p></div>
-                <div class="text-right"><div class="fd-lbl">Pro Monat</div><div data-fn="aboTotal" class="fd-val !mt-0">–</div></div>
+                <div><div class="font-medium">Abos und wiederkehrende Zahlungen</div><p class="text-xs text-slate-400 mt-0.5 max-w-xl">Erkannt werden Zahlungen, die mindestens dreimal in gleichem Abstand und in ähnlicher Höhe vorkommen, sowie alles in der Kategorie «Abos».</p></div>
+                <div class="text-right"><div class="fd-lbl">Insgesamt pro Monat</div><div data-fn="aboTotal" class="fd-val !mt-0">–</div></div>
               </div>
               <div class="px-5 py-2 border-b border-slate-800 text-sm">
                 <select data-fn="aboMode" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100">
@@ -257,59 +259,186 @@
                   <option value="abos">Nur Kategorie «Abos»</option>
                 </select>
               </div>
-              <div class="overflow-x-auto"><table class="w-full text-sm min-w-[540px]"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2 font-medium">Zahlung</th><th class="px-3 py-2 font-medium">Kategorie</th><th class="px-3 py-2 font-medium">Rhythmus</th><th class="px-3 py-2 text-right font-medium">Betrag</th><th class="px-4 py-2 text-right font-medium">Pro Monat</th></tr></thead><tbody data-fn="aboRows"></tbody></table></div>
+              <div class="overflow-x-auto"><table class="w-full text-sm min-w-[560px]"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2 font-medium">Zahlung</th><th class="px-3 py-2 font-medium">Kategorie</th><th class="px-3 py-2 font-medium">Rhythmus</th><th class="px-3 py-2 text-right font-medium">Betrag</th><th class="px-4 py-2 text-right font-medium">Pro Monat</th></tr></thead><tbody data-fn="aboRows"></tbody></table></div>
             </div>
-            <div class="fd-card space-y-3" data-fn="catCard">
-              <div><div class="fd-lbl mb-1">Ausgaben einer Kategorie ansehen</div><select data-fn="catFilter" class="w-full sm:w-80 border border-slate-700 rounded-md px-3 py-2 bg-slate-900 text-slate-100"></select></div>
-              <div class="grid grid-cols-2 gap-4">
-                <div><div class="fd-lbl">Ausgaben im Zeitraum</div><div data-fn="catTotal" class="fd-val">CHF 0.00</div></div>
-                <div><div class="fd-lbl">Buchungen</div><div data-fn="catCount" class="fd-val">0</div></div>
+            <div class="fd-card space-y-4" data-fn="catCard">
+              <div>
+                <div class="fd-lbl mb-1">Ausgaben einer Kategorie ansehen</div>
+                <select data-fn="catFilter" class="w-full sm:w-80 border border-slate-700 rounded-md px-3 py-2 bg-slate-900 text-slate-100"></select>
               </div>
-              <div class="max-h-80 overflow-y-auto border-t border-slate-800 pt-2">
-                <table class="w-full text-sm"><tbody data-fn="catList"></tbody></table>
+              <div class="grid grid-cols-2 gap-4">
+                <div><div class="fd-lbl">Ausgaben im gewählten Zeitraum</div><div data-fn="catTotal" class="fd-val">CHF 0.00</div></div>
+                <div><div class="fd-lbl">Anzahl Buchungen</div><div data-fn="catCount" class="fd-val">0</div></div>
+              </div>
+            </div>
+            <div class="fd-card !p-0">
+              <div class="px-5 py-3 border-b border-slate-800"><div class="fd-lbl">Einzelne Ausgaben</div></div>
+              <div class="max-h-[35rem] overflow-y-auto">
+                <table class="w-full text-sm">
+                  <thead class="sticky top-0 bg-slate-900 text-left text-xs text-slate-400"><tr><th class="px-5 py-2 font-normal">Datum</th><th class="py-2 font-normal">Avisierungstext</th><th class="py-2 pr-5 text-right font-normal">Betrag</th></tr></thead>
+                  <tbody data-fn="catList"></tbody>
+                </table>
               </div>
             </div>
           </section>
 
+          <!-- Budget -->
           <section data-fn="p-budget" class="hidden space-y-5">
             <div class="fd-card space-y-2">
               <div class="text-lg font-semibold">Budgetübersicht</div>
+              <p class="text-sm text-slate-400">Trage pro Kategorie ein Jahresbudget in CHF ein.</p>
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
-                <div><div class="fd-lbl">Jahresbudget</div><div data-fn="budgetTotal" class="fd-val">CHF 0.00</div></div>
+                <div><div class="fd-lbl">Jahresbudget gesamt</div><div data-fn="budgetTotal" class="fd-val">CHF 0.00</div></div>
                 <div><div class="fd-lbl">Budget im Zeitraum</div><div data-fn="budgetPeriod" class="fd-val">CHF 0.00</div></div>
                 <div><div class="fd-lbl">Ausgegeben</div><div data-fn="budgetSpent" class="fd-val">CHF 0.00</div></div>
                 <div><div class="fd-lbl">Verbrauch</div><div data-fn="budgetUsage" class="fd-val">–</div></div>
               </div>
             </div>
-            <div class="fd-card"><div class="fd-lbl mb-2">Budgetverbrauch nach Kategorie</div><div class="relative h-80"><canvas data-fn="cBudget"></canvas></div></div>
+            <div class="fd-card space-y-3"><div class="fd-lbl">Budgetverbrauch nach Kategorie</div><div class="relative h-80"><canvas data-fn="cBudget"></canvas></div></div>
+            <div class="fd-card space-y-2" data-fn="budgetDetail">
+              <div class="fd-lbl">Ausgewählte Kategorie</div><div data-fn="budgetDetailName" class="text-lg font-semibold">Lebensmittel</div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div><div class="fd-lbl">Ausgegeben</div><div data-fn="budgetDetailSpent" class="font-semibold tabular-nums">CHF 0.00</div></div>
+                <div><div class="fd-lbl">Zeitraum-Budget</div><div data-fn="budgetDetailLimit" class="font-semibold tabular-nums">–</div></div>
+                <div><div class="fd-lbl">Verbrauch</div><div data-fn="budgetDetailUsage" class="font-semibold tabular-nums">–</div></div>
+                <div><div class="fd-lbl">Übrig</div><div data-fn="budgetDetailLeft" class="font-semibold tabular-nums">–</div></div>
+              </div>
+              <div class="h-2 rounded-full bg-slate-700 overflow-hidden"><div data-fn="budgetDetailBar" class="h-full bg-teal-600 rounded-full" style="width:0%"></div></div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p data-fn="budgetDetailStatus" class="text-xs text-slate-400">Noch kein Jahresbudget eingetragen.</p>
+                <button data-fn="budgetToAnalysis" type="button" class="fd-btn">Buchungen dieser Kategorie ansehen →</button>
+              </div>
+            </div>
             <div class="grid lg:grid-cols-2 gap-4">
-              <div class="fd-card !p-0 overflow-hidden"><div class="px-5 py-3 border-b border-slate-800 font-medium">Fixkosten</div><div class="overflow-x-auto"><table class="w-full text-sm min-w-[540px]"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2">Kategorie</th><th class="px-3 py-2 text-right">Ausgaben</th><th class="px-3 py-2 text-right">Jahresbudget</th><th class="px-4 py-2 text-right">% Zeitraum</th></tr></thead><tbody data-fn="fixedBudgetRows"></tbody></table></div></div>
-              <div class="fd-card !p-0 overflow-hidden"><div class="px-5 py-3 border-b border-slate-800 font-medium">Laufende Kosten</div><div class="overflow-x-auto"><table class="w-full text-sm min-w-[540px]"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2">Kategorie</th><th class="px-3 py-2 text-right">Ausgaben</th><th class="px-3 py-2 text-right">Jahresbudget</th><th class="px-4 py-2 text-right">% Zeitraum</th></tr></thead><tbody data-fn="runningBudgetRows"></tbody></table></div></div>
+              <div class="fd-card !p-0 overflow-hidden">
+                <div class="flex items-center justify-between gap-2 px-5 py-3 border-b border-slate-800"><span class="font-medium">Fixkosten</span><button type="button" data-addcat="fixed" class="fd-btn !py-1 !text-xs">+ Kategorie</button></div>
+                <div class="overflow-x-auto"><table class="w-full text-sm min-w-[620px]"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2 font-medium">Kategorie</th><th class="px-3 py-2 text-right font-medium">Ausgaben</th><th class="px-3 py-2 text-right font-medium">Jahresbudget</th><th class="px-3 py-2 text-right font-medium">% Gesamt</th><th class="px-4 py-2 text-right font-medium">% Zeitraum</th></tr></thead><tbody data-fn="fixedBudgetRows"></tbody></table></div>
+              </div>
+              <div class="fd-card !p-0 overflow-hidden">
+                <div class="flex items-center justify-between gap-2 px-5 py-3 border-b border-slate-800"><span class="font-medium">Laufende Kosten</span><button type="button" data-addcat="running" class="fd-btn !py-1 !text-xs">+ Kategorie</button></div>
+                <div class="overflow-x-auto"><table class="w-full text-sm min-w-[620px]"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2 font-medium">Kategorie</th><th class="px-3 py-2 text-right font-medium">Ausgaben</th><th class="px-3 py-2 text-right font-medium">Jahresbudget</th><th class="px-3 py-2 text-right font-medium">% Gesamt</th><th class="px-4 py-2 text-right font-medium">% Zeitraum</th></tr></thead><tbody data-fn="runningBudgetRows"></tbody></table></div>
+              </div>
             </div>
           </section>
 
+          <!-- Einstellungen -->
           <section data-fn="p-set" class="hidden space-y-5">
             <div class="fd-card space-y-3">
-              <div class="fd-lbl">Groq API (optional für KI-Kategorisierung)</div>
+              <div class="fd-lbl">Groq API</div>
               <div class="grid sm:grid-cols-2 gap-3 text-sm">
                 <label>API-Key<input data-fn="key" type="password" autocomplete="off" placeholder="gsk_…" class="fd-inp"></label>
                 <label>Modell<input data-fn="model" class="fd-inp"></label>
               </div>
               <div class="flex flex-wrap gap-2 pt-2">
                 <button data-fn="saveCfg" type="button" class="fd-btn-p">Speichern</button>
-                <button data-fn="reclass" type="button" class="fd-btn">Offene mit KI kategorisieren</button>
+                <button data-fn="reclass" type="button" class="fd-btn">Offene Buchungen jetzt mit KI kategorisieren</button>
+                <button data-fn="resetAI" type="button" class="fd-btn">KI-/Regel-Zuordnungen zurücksetzen</button>
               </div>
             </div>
+
             <div class="fd-card space-y-3">
-              <div class="fd-lbl">Daten & Sync</div>
+              <div class="flex items-center justify-between">
+                <div class="fd-lbl">Gelernte Regeln & Automatisierungen</div>
+                <button data-fn="openNewRuleModal" type="button" class="fd-btn !py-1 !text-xs">+ Neue Regel erstellen</button>
+              </div>
+              <p class="text-xs text-slate-400">Hier siehst du alle gespeicherten Regeln und kannst einzelne Regeln löschen.</p>
+              <input data-fn="ruleSearch" type="search" placeholder="Regeln durchsuchen …" class="fd-inp !mt-0 text-sm">
+              <div class="max-h-60 overflow-y-auto border border-slate-700 rounded-lg">
+                <table class="w-full text-sm text-left">
+                  <thead class="sticky top-0 bg-slate-900 text-xs text-slate-400">
+                    <tr><th class="px-4 py-2">Regel-Schlüssel / Suchtext</th><th class="px-3 py-2">Kategorie</th><th class="px-3 py-2 text-right">Aktion</th></tr>
+                  </thead>
+                  <tbody data-fn="ruleTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="fd-card space-y-3">
+              <div class="fd-lbl">Konten</div>
+              <div data-fn="accList" class="space-y-2"></div>
+              <button data-fn="addAcc" type="button" class="fd-btn">+ Konto hinzufügen</button>
+            </div>
+
+            <div class="fd-card space-y-3">
+              <div class="fd-lbl">Daten</div>
               <p data-fn="stats" class="text-sm text-slate-400"></p>
               <div class="flex flex-wrap gap-2">
                 <button data-fn="exp" type="button" class="fd-btn">Export (JSON)</button>
                 <label class="fd-btn cursor-pointer">Import (JSON)<input data-fn="imp" type="file" accept=".json" class="hidden"></label>
-                <button data-fn="clrAll" type="button" class="fd-btn !text-red-400">Alle Finanzdaten löschen</button>
+                <button data-fn="clrRules" type="button" class="fd-btn">Alle Regeln löschen</button>
+                <button data-fn="clrDeleted" type="button" class="fd-btn">Gelöschte Buchungen wieder zulassen</button>
+                <button data-fn="clrAll" type="button" class="fd-btn !text-red-400">Alle Daten löschen</button>
               </div>
             </div>
           </section>
+
+          <!-- Modals -->
+          <div data-fn="ruleModal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-950/70 p-4">
+            <div class="fd-card w-full max-w-md space-y-3">
+              <div class="text-lg font-semibold">Neue Regel anlegen</div>
+              <div><label class="fd-lbl">Suchtext im Buchungstext</label><input data-fn="newRuleKey" type="text" placeholder="z. B. coop" class="fd-inp"></div>
+              <div><label class="fd-lbl">Typ</label><select data-fn="newRuleTyp" class="fd-inp"><option value="out">Ausgabe</option><option value="in">Einnahme</option></select></div>
+              <div><label class="fd-lbl">Kategorie</label><select data-fn="newRuleCat" class="fd-inp"></select></div>
+              <div class="flex justify-end gap-2 pt-2">
+                <button data-fn="ruleModalCancel" type="button" class="fd-btn">Abbrechen</button>
+                <button data-fn="ruleModalSave" type="button" class="fd-btn-p">Regel speichern</button>
+              </div>
+            </div>
+          </div>
+
+          <div data-fn="manModal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-950/70 p-4">
+            <div class="fd-card w-full max-w-md max-h-[90vh] overflow-y-auto space-y-3">
+              <div class="text-lg font-semibold">Eigene Buchung hinzufügen</div>
+              <div class="grid grid-cols-2 gap-3">
+                <div><label class="fd-lbl">Typ</label><select data-fn="manTyp" class="fd-inp"><option value="out">Ausgabe</option><option value="in">Einnahme</option></select></div>
+                <div><label class="fd-lbl">Datum</label><input data-fn="manDate" type="date" class="fd-inp"></div>
+              </div>
+              <div><label class="fd-lbl">Titel</label><input data-fn="manTitle" type="text" maxlength="200" placeholder="z. B. Mittagessen bar bezahlt" class="fd-inp"></div>
+              <div class="grid grid-cols-2 gap-3">
+                <div><label class="fd-lbl">Betrag (CHF)</label><input data-fn="manAmt" type="text" inputmode="decimal" placeholder="0.00" class="fd-inp"></div>
+                <div><label class="fd-lbl">Kategorie</label><select data-fn="manCat" class="fd-inp"></select></div>
+              </div>
+              <div data-fn="manAccWrap" class="hidden"><label class="fd-lbl">Konto</label><select data-fn="manAcc" class="fd-inp"></select></div>
+              <p data-fn="manErr" class="hidden text-sm text-red-400"></p>
+              <div class="flex justify-end gap-2 pt-2">
+                <button data-fn="manCancel" type="button" class="fd-btn">Abbrechen</button>
+                <button data-fn="manSave" type="button" class="fd-btn-p">Speichern</button>
+              </div>
+            </div>
+          </div>
+
+          <div data-fn="dupModal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-950/70 p-4">
+            <div class="fd-card w-full max-w-3xl max-h-[90vh] overflow-y-auto space-y-3">
+              <div class="text-lg font-semibold">Mögliche Duplikate</div>
+              <p class="text-xs text-slate-400">Gleiches Konto, gleicher Betrag und Datum höchstens <input data-fn="dupDays" type="number" min="0" max="14" class="w-14 border border-slate-700 rounded px-1 py-0.5 bg-slate-900 text-slate-100"> Tage auseinander.</p>
+              <div data-fn="dupList" class="space-y-3"></div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <span data-fn="dupInfo" class="text-sm text-slate-400"></span>
+                <div class="flex gap-2">
+                  <button data-fn="dupCancel" type="button" class="fd-btn">Schliessen</button>
+                  <button data-fn="dupApply" type="button" class="fd-btn-p">Ausgewählte löschen</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div data-fn="splitModal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-950/70 p-4">
+            <div class="fd-card w-full max-w-2xl max-h-[90vh] overflow-y-auto space-y-3">
+              <div class="text-lg font-semibold">Buchung aufteilen</div>
+              <p data-fn="spInfo" class="text-sm text-slate-400"></p>
+              <div data-fn="spRows" class="space-y-2"></div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button data-fn="spAdd" type="button" class="fd-btn !py-1 !text-xs">+ Teil hinzufügen</button>
+                <span data-fn="spRest" class="text-sm"></span>
+              </div>
+              <div class="flex flex-wrap justify-end gap-2">
+                <button data-fn="spAI" type="button" class="fd-btn">KI-Vorschlag für Kategorien</button>
+                <button data-fn="spClear" type="button" class="fd-btn !text-red-400 hidden">Aufteilung aufheben</button>
+                <button data-fn="spCancel" type="button" class="fd-btn">Abbrechen</button>
+                <button data-fn="spSave" type="button" class="fd-btn-p">Speichern</button>
+              </div>
+            </div>
+          </div>
         </div>
       `;
 
@@ -321,8 +450,22 @@
 
       let tx = readLocal("fd_tx", []);
       let rules = readLocal("fd_rules", {});
-      let cfg = Object.assign({ key: "", model: "llama-3.1-8b-instant", per: "m", from: "", to: "", budgets: {}, showTransfers: false, acc: "all", aboMode: "all", deleted: [], dupDays: 3, accounts: [{ id: "a0", name: "Hauptkonto", iban: "" }] }, readLocal("fd_cfg", {}));
-      let fntab = "uebersicht", c1, c2, c4, cBudget, searchQ = "", fcat = "", selectedExpenseCategory = EXP[0], selectedBudgetCategory = "Lebensmittel";
+      let cfg = Object.assign({ key: "", model: "llama-3.1-8b-instant", per: "m", from: "", to: "", budgets: {}, showTransfers: false, acc: "all", aboMode: "all", deleted: [], dupDays: 3, customCats: { fixed: [], running: [] }, accounts: [{ id: "a0", name: "Hauptkonto", iban: "" }] }, readLocal("fd_cfg", {}));
+      cfg.budgets ??= {}; cfg.deleted ??= []; cfg.dupDays ??= 3;
+      cfg.customCats ??= { fixed: [], running: [] }; cfg.customCats.fixed ??= []; cfg.customCats.running ??= [];
+      if (!Array.isArray(cfg.accounts) || !cfg.accounts.length) cfg.accounts = [{ id: "a0", name: "Hauptkonto", iban: "" }];
+      tx.forEach(t => { if (!t.acc) t.acc = cfg.accounts[0].id; });
+
+      function applyCustomCats() {
+        for (const [g, arr] of [["fixed", FIXED_CATS], ["running", RUNNING_CATS]]) {
+          for (const c of cfg.customCats[g]) {
+            if (!arr.includes(c)) arr.push(c);
+            if (!EXP.includes(c)) EXP.splice(Math.max(0, EXP.indexOf("Geldtransfer")), 0, c);
+          }
+        }
+      }
+      applyCustomCats();
+      const isCustom = c => cfg.customCats.fixed.includes(c) || cfg.customCats.running.includes(c);
 
       function saveMoney() {
         Store.set("fd_tx", tx);
@@ -330,7 +473,7 @@
         Store.set("fd_cfg", cfg);
       }
 
-      function showFnMsg(t, type) {
+      function showMsg(t, type) {
         const m = q$("msg");
         m.textContent = t;
         m.className = "text-sm rounded-lg px-4 py-2 " + (type === "err" ? "bg-red-950/60 text-red-300" : type === "ok" ? "bg-teal-950/60 text-teal-300" : "bg-slate-800 text-slate-300");
@@ -344,6 +487,8 @@
         const L = text.replace(/^\uFEFF/, "").split(/\r?\n/);
         const hi = L.findIndex(l => { const c = splitCsv(l).map(s => s.toLowerCase()); return c.length > 3 && c[0].includes("datum") && c.some(x => x.includes("avisierungstext")) });
         if (hi < 0) throw new Error("Kopfzeile mit «Datum» und «Avisierungstext» nicht gefunden.");
+        let iban = "";
+        for (const l of L.slice(0, hi)) for (const c of splitCsv(l)) { const v = c.replace(/\s+/g, "").toUpperCase(); if (/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(v)) { iban = v; break } }
         const H = splitCsv(L[hi]).map(s => s.toLowerCase()), ix = n => H.findIndex(h => h.includes(n));
         const iT = ix("avisierungstext"), iG = ix("gutschrift"), iL = ix("lastschrift"), iS = ix("saldo"), iC = ix("kategorie"), out = [];
         for (let r = hi + 1; r < L.length; r++) {
@@ -352,9 +497,9 @@
           const g = iG >= 0 ? num(c[iG]) : null, l = iL >= 0 ? num(c[iL]) : null;
           if (g == null && l == null) continue;
           const a = (g || 0) - Math.abs(l || 0), s = iS >= 0 ? num(c[iS]) : null;
-          out.push({ id: [d, c[iT], a, s].join("|"), d, t: c[iT], a, s, pf: iC >= 0 ? c[iC] : "", o: r - hi, cat: "", src: "", acc: cfg.accounts[0].id });
+          out.push({ id: [d, c[iT], a, s].join("|"), d, t: c[iT], a, s, pf: iC >= 0 ? c[iC] : "", o: r - hi, cat: "", src: "" });
         }
-        return out;
+        out.iban = iban; return out;
       }
 
       function rkey(t, a) {
@@ -368,53 +513,127 @@
           if (t.cat) continue;
           const exact = rules[rkey(t.t, t.a)];
           if (exact) { t.cat = exact; t.src = "Regel"; n++; continue; }
+          const norm = String(t.t || "").toLowerCase();
+          const prefix = t.a < 0 ? "v2:out:" : "v2:in:";
+          for (const [rk, cat] of Object.entries(rules)) {
+            if (rk.startsWith(prefix)) {
+              const term = rk.slice(prefix.length);
+              if (term.length >= 3 && norm.includes(term)) { t.cat = cat; t.src = "Regel"; n++; break; }
+            }
+          }
         }
         return n;
       }
 
       async function classify(list) {
-        if (!cfg.key) return { done: 0, err: "Kein Groq-API-Key hinterlegt." };
+        if (!cfg.key) return { done: 0, err: "Kein Groq-API-Key hinterlegt (Einstellungen)." };
         let done = 0;
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
         const groups = {}; list.forEach(t => (groups[rkey(t.t, t.a)] ??= []).push(t));
         const reps = Object.values(groups).map(g => g[0]);
         for (let i = 0; i < reps.length; i += 3) {
           const chunk = reps.slice(i, i + 3);
-          const items = chunk.map((t, j) => ({ id: j, text: String(t.t || "").slice(0, 500), typ: t.a < 0 ? "Ausgabe" : "Einnahme" }));
-          const prompt = `Ordne jede Schweizer Bankbuchung einer Kategorie zu. Einnahmen: ${INC.join(", ")}. Ausgaben: ${EXP.join(", ")}. Buchungen: ${JSON.stringify(items)}. Antworte nur als JSON: {"results":[{"id":0,"category":"Lebensmittel"}]}.`;
-          try {
-            const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify({ model: cfg.model || "llama-3.1-8b-instant", temperature: 0, messages: [{ role: "user", content: prompt }] }) });
-            if (!r.ok) throw new Error("Groq " + r.status);
-            const content = (await r.json()).choices?.[0]?.message?.content || "";
-            const a = content.indexOf("{"), b = content.lastIndexOf("}");
-            const parsed = JSON.parse(content.slice(a, b + 1));
-            for (const res of parsed.results || []) {
-              const t = chunk[res.id]; if (!t) continue;
-              const allowed = t.a < 0 ? EXP : INC;
-              if (!allowed.includes(res.category)) continue;
-              const k = rkey(t.t, t.a);
-              (groups[k] || [t]).forEach(x => { x.cat = res.category; x.src = "KI"; done++; });
-              rules[k] = res.category;
-            }
-          } catch (e) { return { done, err: e.message }; }
+          const items = chunk.map((t, j) => ({ id: j, text: String(t.t || "").slice(0, 700), typ: t.a < 0 ? "Ausgabe" : "Einnahme", postfinance_kategorie: t.pf || "" }));
+          const prompt = `Ordne jede Schweizer Bankbuchung einzeln einer erlaubten Kategorie zu.\nEinnahmen: ${INC.join(", ")}\nAusgaben: ${EXP.join(", ")}\nBuchungen: ${JSON.stringify(items)}\nAntworte nur als JSON: {"results":[{"id":0,"category":"Lebensmittel"}]}.`;
+          let success = false;
+          for (let attempt = 0; attempt < 5 && !success; attempt++) {
+            try {
+              const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify({ model: cfg.model || "llama-3.1-8b-instant", temperature: 0, messages: [{ role: "user", content: prompt }] }) });
+              if (r.status === 429) { await sleep(15000); continue; }
+              if (!r.ok) throw new Error("Groq " + r.status);
+              const data = await r.json(), content = data.choices?.[0]?.message?.content || "";
+              const a = content.indexOf("{"), b = content.lastIndexOf("}");
+              const parsed = JSON.parse(content.slice(a, b + 1));
+              for (const result of parsed.results || []) {
+                const t = chunk[result.id]; if (!t) continue;
+                const allowed = t.a < 0 ? EXP : INC;
+                if (!allowed.includes(result.category)) continue;
+                const k = rkey(t.t, t.a);
+                (groups[k] || [t]).forEach(x => { x.cat = result.category; x.src = "KI"; done++; });
+                rules[k] = result.category;
+              }
+              success = true;
+              if (i + 3 < reps.length) await sleep(1500);
+            } catch (e) { return { done, err: e.message }; }
+          }
         }
         return { done };
       }
 
+      async function runClassify(list, prefix) {
+        const open = list.filter(t => !t.cat); if (!open.length) return prefix;
+        showMsg(prefix + " KI kategorisiert " + open.length + " Buchungen …");
+        const r = await classify(open); saveMoney(); renderFn();
+        return { text: prefix + ` KI: ${r.done} Buchungen kategorisiert.`, err: r.err };
+      }
+
+      const dayDiff = (x, y) => Math.abs(new Date(x + "T00:00:00") - new Date(y + "T00:00:00")) / 864e5;
+      function sameBooking(a, b) {
+        if (a === b || a.acc !== b.acc || !a.a || Math.abs(a.a - b.a) > 0.001) return false;
+        if (a.cat === "Geldtransfer" || b.cat === "Geldtransfer") return false;
+        if (dayDiff(a.d, b.d) > cfg.dupDays) return false;
+        if (a.s != null && b.s != null && Math.abs(a.s - b.s) > 0.001) return false;
+        return true;
+      }
+
+      function findDupes() {
+        const groups = {}, out = [];
+        tx.filter(t => !t.man && t.a && t.cat !== "Geldtransfer").forEach(t => (groups[t.acc + "|" + Math.round(t.a * 100)] ??= []).push(t));
+        for (const g of Object.values(groups)) {
+          if (g.length < 2) continue;
+          g.sort((x, y) => x.d.localeCompare(y.d));
+          const used = new Set();
+          for (let i = 0; i < g.length; i++) {
+            if (used.has(g[i])) continue;
+            const cl = [g[i]];
+            for (let j = i + 1; j < g.length; j++) if (!used.has(g[j]) && sameBooking(g[i], g[j])) { cl.push(g[j]); used.add(g[j]); }
+            if (cl.length > 1) { used.add(g[i]); out.push(cl); }
+          }
+        }
+        return out;
+      }
+
+      function resolveAccount(ib) {
+        ib = (ib || "").replace(/\s+/g, "").toUpperCase();
+        const known = ib && cfg.accounts.find(a => a.iban === ib); if (known) return known.id;
+        if (!ib) { const cur = cfg.accounts.find(a => a.id === cfg.acc) || cfg.accounts[0]; return cur.id; }
+        const pretty = ib.replace(/(.{4})/g, "$1 ").trim(), legacy = cfg.accounts.find(a => !a.iban);
+        if (legacy && (!tx.some(t => t.acc === legacy.id) || confirm("Neue IBAN " + pretty + " erkannt.\nGehört sie zum bisherigen Konto «" + legacy.name + "»?\nOK = ja, Abbrechen = neues Konto anlegen."))) { legacy.iban = ib; return legacy.id; }
+        const def = "Konto " + (cfg.accounts.length + 1), name = (prompt("Neues Konto erkannt (" + pretty + "). Wie soll es heissen?", def) || "").trim() || def;
+        const a = { id: "a" + Date.now().toString(36), name, iban: ib }; cfg.accounts.push(a); return a.id;
+      }
+
+      function toggleCustom() {
+        q$("custom").classList.toggle("hidden", cfg.per !== "c");
+        q$("custom").classList.toggle("flex", cfg.per === "c");
+      }
+
       async function importFiles(files) {
-        let neu = 0, dup = 0;
-        const added = [], ids = new Set(tx.map(t => t.id));
+        let neu = 0, dup = 0, fuzzy = 0, gone = 0, lastAcc = null;
+        const added = [], del = new Set(cfg.deleted);
         for (const f of files) {
           try {
-            const rows = parseCsv(decode(await f.arrayBuffer()));
+            const rows = parseCsv(decode(await f.arrayBuffer())), acc = resolveAccount(rows.iban);
+            const ids = new Set(tx.filter(t => t.acc === acc).map(t => t.id)); lastAcc = acc;
+            const existing = tx.filter(t => t.acc === acc && !t.man && t.s != null), taken = new Set();
             for (const r of rows) {
               if (ids.has(r.id)) { dup++; continue; }
+              if (del.has(acc + "|" + r.id)) { gone++; continue; }
+              r.acc = acc;
+              const m = r.s != null && rules[rkey(r.t, r.a)] !== "Geldtransfer" && existing.find(x => !taken.has(x) && sameBooking(x, r));
+              if (m) { taken.add(m); fuzzy++; continue; }
               ids.add(r.id); tx.push(r); added.push(r); neu++;
             }
-          } catch (e) { showFnMsg(f.name + ": " + e.message, "err"); return; }
+          } catch (e) { showMsg(f.name + ": " + e.message, "err"); return; }
         }
         const n = applyRules(added);
-        saveMoney(); renderFn();
-        showFnMsg(`${neu} neu, ${dup} Dubletten übersprungen, ${n} per Regel zugeordnet.`, "ok");
+        if (cfg.acc !== "all" && lastAcc && cfg.acc !== lastAcc) cfg.acc = lastAcc;
+        saveMoney();
+        if (!inRange(scoped()).length && tx.length) { cfg.per = "all"; q$("per").value = "all"; toggleCustom(); }
+        renderFn();
+        const base = `${lastAcc ? `Konto «${accName(lastAcc)}»: ` : ""}${neu} neu, ${dup + fuzzy} Dubletten übersprungen${fuzzy ? ` (davon ${fuzzy} mit anderem Text)` : ""}${gone ? `, ${gone} früher gelöschte ignoriert` : ""}, ${n} per Regel zugeordnet.${findDupes().length ? " Es gibt noch mögliche Duplikate: «Duplikate prüfen»." : ""}`;
+        const r = await runClassify(added, base);
+        if (typeof r === "string") showMsg(r, "ok"); else showMsg(r.err ? r.text + " Fehler: " + r.err : r.text, r.err ? "err" : "ok");
       }
 
       function range() {
@@ -428,136 +647,409 @@
       }
 
       const inRange = l => { const [a, b] = range(); return l.filter(t => t.d >= a && t.d <= b); };
+      const uid = t => t.acc + "|" + t.id;
+      const accName = id => (cfg.accounts.find(a => a.id === id) || {}).name || "?";
+      const rawScoped = () => cfg.acc === "all" ? tx : tx.filter(t => t.acc === cfg.acc);
+      function scoped() { const o = []; for (const t of rawScoped()) { if (t.sp && t.sp.length) t.sp.forEach(p => o.push({ ...t, a: p.a, cat: p.cat, note: p.n || "", part: 1 })); else o.push(t); } return o; }
       const visible = l => cfg.showTransfers ? l : l.filter(t => t.cat !== "Geldtransfer");
       const newest = (x, y) => y.d.localeCompare(x.d) || (x.o || 0) - (y.o || 0);
 
+      function budgetPeriodBounds(f) {
+        const [rs, re] = range(), today = fmt(new Date());
+        if (cfg.per === "all") { const ds = f.map(t => t.d).sort(); return ds.length ? [ds[0], ds[ds.length - 1]] : [today, today]; }
+        const start = rs < "1000-01-01" ? (f.map(t => t.d).sort()[0] || today) : rs, end = re > "9000-01-01" ? today : (re > today ? today : re);
+        return end < start ? [start, start] : [start, end];
+      }
+
+      function annualBudgetForPeriod(annual, start, end) {
+        if (!annual || !start || !end || end < start) return 0; let total = 0;
+        for (let y = +start.slice(0, 4); y <= +end.slice(0, 4); y++) {
+          const ys = `${y}-01-01`, ye = `${y}-12-31`, a = start > ys ? start : ys, b = end < ye ? end : ye; if (b < a) continue;
+          const days = (new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000 + 1, yearDays = (new Date(ye + "T00:00:00") - new Date(ys + "T00:00:00")) / 86400000 + 1;
+          total += annual * days / yearDays;
+        }
+        return total;
+      }
+
+      const pct = v => v == null ? "–" : v.toLocaleString("de-CH", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+
       function getSummary() {
-        const f = inRange(tx).sort(newest), fa = visible(f);
-        const withSaldo = tx.filter(t => t.s != null).sort(newest);
-        const bal = withSaldo.length ? { s: withSaldo[0].s, d: withSaldo[0].d } : null;
-        const inc = fa.reduce((s, t) => s + (t.a > 0 ? t.a : 0), 0);
-        const exp = fa.reduce((s, t) => s + (t.a < 0 ? -t.a : 0), 0);
+        const f = inRange(scoped()).sort(newest), fa = visible(f);
+        const bt = {}; rawScoped().filter(t => t.s != null).forEach(t => { const b = bt[t.acc]; if (!b || newest(t, b) < 0) bt[t.acc] = t; });
+        const bv = Object.values(bt), bal = bv.length ? { s: bv.reduce((a, t) => a + t.s, 0), d: bv.map(t => t.d).sort().pop() } : null;
+        const inc = fa.reduce((s, t) => s + (t.a > 0 ? t.a : 0), 0), exp = fa.reduce((s, t) => s + (t.a < 0 ? -t.a : 0), 0);
         return { bal, inc, exp, net: inc - exp, f, fa };
+      }
+
+      let fntab = "uebersicht", c1, c2, c4, cBudget, searchQ = "", fcat = "", selectedExpenseCategory = EXP[0], selectedBudgetCategory = "Lebensmittel";
+
+      function drawOverviewCharts(f) {
+        q$("tt").textContent = "Geldtransfers: " + (cfg.showTransfers ? "an" : "aus");
+        const by = {}; f.filter(t => t.a < 0).forEach(t => { const c = t.cat || "Ohne Kategorie"; by[c] = (by[c] || 0) - t.a; });
+        const e = Object.entries(by).sort((a, b) => b[1] - a[1]);
+        c1?.destroy();
+        c1 = new Chart(q$("c1"), {
+          type: "doughnut",
+          data: { labels: e.map(x => x[0]), datasets: [{ data: e.map(x => +x[1].toFixed(2)), backgroundColor: e.map((_, i) => COL[i % COL.length]), borderWidth: 1, borderColor: "#1e293b" }] },
+          options: {
+            maintainAspectRatio: false, cutout: "60%",
+            onClick: (_ev, els, chart) => {
+              if (!els.length) return;
+              selectedExpenseCategory = chart.data.labels[els[0].index];
+              switchFnTab("stat");
+              renderCategoryDetail(inRange(scoped()));
+              setTimeout(() => q$("catCard")?.scrollIntoView({ behavior: "smooth" }), 50);
+            },
+            plugins: { legend: { position: "right", labels: { boxWidth: 10, font: { size: 11 }, color: "#cbd5e1" } }, tooltip: { callbacks: { label: c => ` ${c.label}: CHF ${chf(c.parsed)}` } } }
+          }
+        });
+
+        let a = range()[0], b = range()[1];
+        if (f.length && (cfg.per === "all" || cfg.per === "c")) { const ds = f.map(t => t.d).sort(); if (cfg.per === "all" || !cfg.from) a = ds[0]; if (cfg.per === "all" || !cfg.to) b = ds[ds.length - 1]; }
+        const daily = f.length && (new Date(b) - new Date(a)) / 864e5 <= 62, B = {};
+        f.forEach(t => { const k = daily ? t.d : t.d.slice(0, 7); (B[k] ??= { i: 0, e: 0 }); if (t.a > 0) B[k].i += t.a; else B[k].e -= t.a; });
+        const ks = Object.keys(B).sort();
+        c2?.destroy();
+        c2 = new Chart(q$("c2"), {
+          type: "bar",
+          data: {
+            labels: ks.map(k => daily ? k.slice(8) + "." + k.slice(5, 7) + "." : k.slice(5) + "." + k.slice(0, 4)),
+            datasets: [
+              { label: "Einnahmen", data: ks.map(k => +B[k].i.toFixed(2)), backgroundColor: "#0f766e", borderRadius: 3 },
+              { label: "Ausgaben", data: ks.map(k => +B[k].e.toFixed(2)), backgroundColor: "#c2603a", borderRadius: 3 }
+            ]
+          },
+          options: { maintainAspectRatio: false, scales: { x: { grid: { display: false }, ticks: { color: "#94a3b8" } }, y: { beginAtZero: true, ticks: { callback: v => v.toLocaleString("de-CH"), color: "#94a3b8" }, grid: { color: "#334155" } } }, plugins: { legend: { position: "bottom", labels: { boxWidth: 10, color: "#cbd5e1" } }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: CHF ${chf(c.parsed.y)}` } } } }
+        });
+      }
+
+      function subLabel(s) { return s.replace(/(kauf\/dienstleistung|zahlungsauftrag|lastschrift|dauerauftrag)\s*/i, "").replace(/\bvom\s+\d{1,2}\.\d{1,2}\.\d{2,4}/gi, "").replace(/karte\s*nr\.?\s*\S+/gi, "").replace(/\s+/g, " ").trim().slice(0, 50) || s.slice(0, 50); }
+      function detectSubs(list) {
+        const ex = list.filter(t => t.a < 0 && t.cat !== "Geldtransfer"), g = {}, out = [];
+        ex.forEach(t => (g[rkey(t.t, t.a)] ??= []).push(t));
+        const maxD = ex.reduce((m, t) => t.d > m ? t.d : m, "0000-00-00");
+        for (const a of Object.values(g)) {
+          a.sort((x, y) => x.d.localeCompare(y.d));
+          const isAbo = a.some(t => t.cat === "Abos"), days = a.slice(1).map((t, i) => (new Date(t.d) - new Date(a[i].d)) / 864e5).sort((x, y) => x - y);
+          const gap = days.length ? days[days.length >> 1] : 0, iv = gap >= 25 && gap <= 35 ? 1 : gap >= 80 && gap <= 100 ? 3 : gap >= 350 && gap <= 380 ? 12 : 0;
+          const am = a.map(t => -t.a).sort((x, y) => x - y), med = am[am.length >> 1], sure = a.length >= 3 && iv > 0 && am.every(x => Math.abs(x - med) <= med * .25);
+          if (!sure && !isAbo) continue;
+          const last = a[a.length - 1], ivm = sure ? iv : 1;
+          if ((new Date(maxD) - new Date(last.d)) / 864e5 > ivm * 31 + 20) continue;
+          out.push({ name: subLabel(last.t), cat: last.cat, iv: ivm, sure, amt: -last.a, per: -last.a / ivm });
+        }
+        return out.sort((x, y) => y.per - x.per);
+      }
+
+      function renderCategoryDetail(f = inRange(scoped())) {
+        const select = q$("catFilter");
+        if (select.options.length !== EXP.length + 1) select.innerHTML = [...EXP, "Ohne Kategorie"].map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+        if (![...select.options].some(o => o.value === selectedExpenseCategory)) selectedExpenseCategory = EXP[0];
+        select.value = selectedExpenseCategory;
+        const items = f.filter(t => t.a < 0 && (selectedExpenseCategory === "Ohne Kategorie" ? !t.cat : t.cat === selectedExpenseCategory)).sort(newest);
+        q$("catTotal").textContent = "CHF " + chf(items.reduce((sum, t) => sum - t.a, 0));
+        q$("catCount").textContent = String(items.length);
+        q$("catList").innerHTML = items.map(t => `<tr class="border-t border-slate-800"><td class="px-5 py-2 whitespace-nowrap text-slate-400">${dshow(t.d)}</td><td class="py-2 pr-3 max-w-md">${esc(t.t)}${t.note ? ` <span class="text-slate-400">(${esc(t.note)})</span>` : ""}</td><td class="py-2 pr-5 text-right whitespace-nowrap tabular-nums text-rose-400">${chf(t.a)}</td></tr>`).join("")
+          || `<tr><td colspan="3" class="px-5 py-8 text-center text-slate-500">Keine Ausgaben in dieser Kategorie.</td></tr>`;
+      }
+
+      function renderAnalysis() {
+        const L = visible(scoped()), ex = L.filter(t => t.a < 0), months = [...new Set(L.map(t => t.d.slice(0, 7)))].sort().slice(-12), cm = {};
+        ex.forEach(t => { const m = t.d.slice(0, 7); if (!months.includes(m)) return; const c = t.cat || "Ohne Kategorie"; (cm[c] ??= {})[m] = (cm[c][m] || 0) - t.a; });
+        const tot = c => Object.values(cm[c]).reduce((a, v) => a + v, 0), cats = Object.keys(cm).sort((a, b) => tot(b) - tot(a)), shown = cats.slice(0, 8), rest = cats.slice(8);
+        const sets = shown.map((c, i) => ({ label: c, data: months.map(m => +(cm[c][m] || 0).toFixed(2)), backgroundColor: COL[i % COL.length] }));
+        if (rest.length) sets.push({ label: "Übrige", data: months.map(m => +rest.reduce((a, c) => a + (cm[c][m] || 0), 0).toFixed(2)), backgroundColor: "#475569" });
+        c4?.destroy();
+        c4 = new Chart(q$("c4"), {
+          type: "bar",
+          data: { labels: months.map(m => m.slice(5) + "." + m.slice(0, 4)), datasets: sets },
+          options: { maintainAspectRatio: false, scales: { x: { stacked: true, grid: { display: false }, ticks: { color: "#94a3b8" } }, y: { stacked: true, beginAtZero: true, ticks: { callback: v => v.toLocaleString("de-CH"), color: "#94a3b8" }, grid: { color: "#334155" } } }, plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 }, color: "#cbd5e1" } }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: CHF ${chf(c.parsed.y)}` } } } }
+        });
+
+        const lm = months[months.length - 1], prev = months.slice(0, -1);
+        q$("cmpTitle").textContent = lm ? `${lm.slice(5)}.${lm.slice(0, 4)} gegenüber Durchschnitt` : "Monat gegenüber Durchschnitt";
+        q$("cmpNote").textContent = prev.length ? `Durchschnitt der ${prev.length} Monate davor.` : "Für den Vergleich braucht es mindestens 2 Monate Daten.";
+        q$("cmpRows").innerHTML = prev.length ? cats.map(c => { const cur = cm[c][lm] || 0, avg = prev.reduce((a, m) => a + (cm[c][m] || 0), 0) / prev.length; return { c, cur, avg, d: cur - avg }; }).filter(r => r.cur || r.avg).sort((a, b) => b.cur - a.cur).slice(0, 12).map(r => `<tr class="border-t border-slate-800"><td class="px-4 py-2">${esc(r.c)}</td><td class="px-3 py-2 text-right tabular-nums">${chf(r.cur)}</td><td class="px-3 py-2 text-right tabular-nums text-slate-400">${chf(r.avg)}</td><td class="px-4 py-2 text-right tabular-nums ${r.d > .5 ? "text-rose-400" : r.d < -.5 ? "text-emerald-400" : "text-slate-400"}">${r.d > 0 ? "+" : ""}${chf(r.d)}</td></tr>`).join("") : "";
+
+        const Y = {}; L.forEach(t => { const y = t.d.slice(0, 4); (Y[y] ??= { i: 0, e: 0 }); if (t.a > 0) Y[y].i += t.a; else Y[y].e -= t.a; });
+        q$("yearRows").innerHTML = Object.keys(Y).sort().reverse().map(y => { const v = Y[y], n = v.i - v.e; return `<tr class="border-t border-slate-800"><td class="px-4 py-2 font-medium">${y}</td><td class="px-3 py-2 text-right tabular-nums">${chf(v.i)}</td><td class="px-3 py-2 text-right tabular-nums">${chf(v.e)}</td><td class="px-4 py-2 text-right tabular-nums ${n >= 0 ? "text-emerald-400" : "text-rose-400"}">${n > 0 ? "+" : ""}${chf(n)}</td></tr>`; }).join("") || `<tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">Noch keine Daten.</td></tr>`;
+
+        const IV = { 1: "monatlich", 3: "vierteljährlich", 12: "jährlich" }, subs = detectSubs(scoped()).filter(x => cfg.aboMode !== "abos" || x.cat === "Abos");
+        q$("aboMode").value = cfg.aboMode;
+        q$("aboTotal").textContent = "CHF " + chf(subs.reduce((a, x) => a + x.per, 0));
+        q$("aboRows").innerHTML = subs.map(x => `<tr class="border-t border-slate-800"><td class="px-4 py-2">${esc(x.name)}</td><td class="px-3 py-2 text-slate-400">${esc(x.cat || "–")}</td><td class="px-3 py-2 text-slate-400">${x.sure ? IV[x.iv] : "unsicher"}</td><td class="px-3 py-2 text-right tabular-nums">${chf(x.amt)}</td><td class="px-4 py-2 text-right tabular-nums font-medium">${chf(x.per)}</td></tr>`).join("") || `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-500">Keine wiederkehrenden Zahlungen erkannt.</td></tr>`;
+        renderCategoryDetail(inRange(scoped()));
+      }
+
+      function renderBudget(f = inRange(scoped())) {
+        const cats = [...FIXED_CATS, ...RUNNING_CATS], [start, end] = budgetPeriodBounds(f), budgets = cfg.budgets ??= {};
+        const annualTotal = cats.reduce((s, c) => s + Math.max(0, Number(budgets[c]) || 0), 0), spentBy = {};
+        f.filter(t => t.a < 0 && t.cat !== "Geldtransfer").forEach(t => { const c = t.cat || "Ohne Kategorie"; spentBy[c] = (spentBy[c] || 0) - t.a; });
+        const spentTotal = cats.reduce((s, c) => s + (spentBy[c] || 0), 0), periodTotal = cats.reduce((s, c) => s + annualBudgetForPeriod(Math.max(0, Number(budgets[c]) || 0), start, end), 0);
+        const totalUsage = periodTotal > 0 ? spentTotal / periodTotal * 100 : null;
+        q$("budgetTotal").textContent = "CHF " + chf(annualTotal);
+        q$("budgetPeriod").textContent = "CHF " + chf(periodTotal);
+        q$("budgetSpent").textContent = "CHF " + chf(spentTotal);
+        q$("budgetUsage").textContent = pct(totalUsage);
+
+        const rows = list => list.map(c => {
+          const annual = Math.max(0, Number(budgets[c]) || 0), period = annualBudgetForPeriod(annual, start, end), spent = spentBy[c] || 0;
+          const share = annualTotal > 0 ? annual / annualTotal * 100 : null, used = period > 0 ? spent / period * 100 : null;
+          return `<tr data-budget-row="${esc(c)}" class="border-t border-slate-800 hover:bg-slate-800/60 cursor-pointer ${selectedBudgetCategory === c ? "bg-teal-950/30" : ""}">
+            <td class="px-4 py-2 font-medium">${esc(c)}${isCustom(c) ? `<button type="button" data-delcat="${esc(c)}" class="ml-1.5 text-slate-500 hover:text-rose-400">×</button>` : ""}</td>
+            <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap">CHF ${chf(spent)}</td>
+            <td class="px-3 py-2 text-right"><input data-budget="${esc(c)}" type="number" min="0" step="0.01" value="${annual || ""}" placeholder="–" class="w-24 border border-slate-700 rounded px-2 py-1 text-right bg-slate-900 tabular-nums text-slate-100"></td>
+            <td class="px-3 py-2 text-right tabular-nums">${pct(share)}</td>
+            <td class="px-4 py-2 text-right tabular-nums font-medium">${pct(used)}</td>
+          </tr>`;
+        }).join("");
+        q$("fixedBudgetRows").innerHTML = rows(FIXED_CATS);
+        q$("runningBudgetRows").innerHTML = rows(RUNNING_CATS);
+
+        const chartCats = cats.filter(c => (Number(budgets[c]) || 0) > 0 || (spentBy[c] || 0) > 0);
+        const limits = chartCats.map(c => annualBudgetForPeriod(Number(budgets[c]) || 0, start, end)), spends = chartCats.map(c => spentBy[c] || 0);
+        cBudget?.destroy();
+        cBudget = new Chart(q$("cBudget"), {
+          type: "bar",
+          data: { labels: chartCats, datasets: [{ label: "Ausgaben", data: spends, backgroundColor: "#c2603a", borderRadius: 3 }, { label: "Zeitraum-Budget", data: limits, backgroundColor: "#0f766e", borderRadius: 3 }] },
+          options: { indexAxis: "y", maintainAspectRatio: false, scales: { x: { beginAtZero: true, ticks: { callback: v => "CHF " + v.toLocaleString("de-CH"), color: "#94a3b8" }, grid: { color: "#334155" } }, y: { grid: { display: false }, ticks: { color: "#cbd5e1" } } }, plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1" } } } }
+        });
+
+        const c = selectedBudgetCategory, annual = Math.max(0, Number(budgets[c]) || 0), limit = annualBudgetForPeriod(annual, start, end), spent = spentBy[c] || 0, used = limit > 0 ? spent / limit * 100 : null;
+        q$("budgetDetailName").textContent = c;
+        q$("budgetDetailSpent").textContent = "CHF " + chf(spent);
+        q$("budgetDetailLimit").textContent = annual ? "CHF " + chf(limit) : "–";
+        q$("budgetDetailUsage").textContent = pct(used);
+        q$("budgetDetailLeft").textContent = annual ? "CHF " + chf(limit - spent) : "–";
+        q$("budgetDetailBar").style.width = (used == null ? 0 : Math.min(100, Math.max(0, used))) + "%";
+        q$("budgetDetailStatus").textContent = !annual ? "Noch kein Jahresbudget eingetragen." : used > 100 ? "Budget überschritten." : used >= 80 ? "Achtung: Fast aufgebraucht." : "Du liegst im Rahmen.";
+      }
+
+      function renderAccBar() {
+        const bar = q$("accBar"), multi = cfg.accounts.length > 1;
+        bar.className = multi ? "flex flex-wrap gap-2 text-sm" : "hidden";
+        bar.innerHTML = multi ? [{ id: "all", name: "Alle Konten" }, ...cfg.accounts].map(a => `<button type="button" data-acc="${esc(a.id)}" class="px-3 py-1.5 rounded-full border ${cfg.acc === a.id ? "bg-teal-700 border-teal-700 text-white" : "bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800"}">${esc(a.name)}</button>`).join("") : "";
+      }
+
+      function renderAccounts() {
+        q$("accList").innerHTML = cfg.accounts.map(a => `<div class="flex flex-wrap items-center justify-between gap-2 text-sm"><div><span class="font-medium">${esc(a.name)}</span> <span class="text-xs text-slate-400">${a.iban ? esc(a.iban.replace(/(.{4})/g, "$1 ").trim()) : "ohne IBAN"}, ${tx.filter(t => t.acc === a.id).length} Buchungen</span></div><div class="flex gap-2"><button type="button" data-accren="${esc(a.id)}" class="fd-btn !py-1 !text-xs">Umbenennen</button>${cfg.accounts.length > 1 ? `<button type="button" data-accdel="${esc(a.id)}" class="fd-btn !py-1 !text-xs !text-red-400">Entfernen</button>` : ""}</div></div>`).join("");
+      }
+
+      function renderRuleTable() {
+        const rq = (q$("ruleSearch").value || "").toLowerCase();
+        const keys = Object.keys(rules).filter(k => !rq || k.toLowerCase().includes(rq));
+        q$("ruleTableBody").innerHTML = keys.map(k => `<tr class="border-t border-slate-800 hover:bg-slate-800/50"><td class="px-4 py-2 font-mono text-xs">${esc(k)}</td><td class="px-3 py-2">${esc(rules[k])}</td><td class="px-3 py-2 text-right"><button type="button" data-delrule="${esc(k)}" class="text-xs text-red-400 hover:underline">Löschen</button></td></tr>`).join("") || `<tr><td colspan="3" class="px-4 py-4 text-center text-slate-500">Keine Regeln gefunden.</td></tr>`;
+      }
+
+      function renderList() {
+        const f = inRange(rawScoped()).sort(newest), qq = searchQ.trim().toLowerCase(), all = [...new Set([...EXP, ...INC])], fs = q$("fc");
+        if (fs.options.length !== all.length + 2) { fs.innerHTML = '<option value="">Alle Kategorien</option><option value="__none">Ohne Kategorie</option>' + all.map(c => `<option>${esc(c)}</option>`).join(""); fs.value = fcat; }
+        const g = f.filter(t => {
+          const sp = t.sp && t.sp.length ? t.sp : null;
+          if (qq && !t.t.toLowerCase().includes(qq) && !(sp && sp.some(p => (p.n || "").toLowerCase().includes(qq)))) return false;
+          if (!fcat) return true;
+          if (fcat === "__none") return sp ? sp.some(p => !p.cat) : !t.cat;
+          return sp ? sp.some(p => p.cat === fcat) : t.cat === fcat;
+        });
+        q$("cnt").textContent = g.length === f.length ? `(${f.length})` : `(${g.length} von ${f.length})`;
+        const showAcc = cfg.acc === "all" && cfg.accounts.length > 1;
+        q$("list").innerHTML = g.slice(0, 1500).map(t => {
+          const cats = t.a < 0 ? EXP : INC, sp = t.sp && t.sp.length, u = esc(uid(t));
+          const catCell = sp ? `<button type="button" data-split="${u}" class="text-teal-400 underline text-left">Aufgeteilt: ${esc([...new Set(t.sp.map(p => p.cat || "offen"))].join(", "))}</button>`
+            : `<select data-id="${u}" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100 ${t.cat ? "" : "text-slate-400"}"><option value="">Ohne Kategorie</option>${cats.map(c => `<option${c === t.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+          return `<tr class="border-t border-slate-800">
+            <td class="px-5 py-2 whitespace-nowrap text-slate-400">${dshow(t.d)}${showAcc ? `<div class="text-[10px] text-slate-500">${esc(accName(t.acc))}</div>` : ""}</td>
+            <td class="py-2 pr-3 max-w-md truncate" title="${esc(t.t)}">${esc(t.t)}</td>
+            <td class="py-2 text-right whitespace-nowrap tabular-nums ${t.a < 0 ? "text-rose-400" : "text-emerald-400"}">${chf(t.a)}</td>
+            <td class="py-2 pl-4">${catCell}</td>
+            <td class="py-2 pr-2 text-xs text-slate-500">${sp ? "geteilt" : t.man ? "eigene" : t.src || ""}</td>
+            <td class="py-2 pr-5 text-right">${sp ? "" : `<button type="button" data-split="${u}" class="text-xs text-slate-400 hover:text-teal-400">Teilen</button>`}<button type="button" data-del="${u}" class="ml-2 text-xs text-slate-400 hover:text-rose-400" title="Buchung löschen">×</button></td>
+          </tr>`;
+        }).join("") || `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Keine Buchungen gefunden.</td></tr>`;
       }
 
       function renderFn() {
         const { bal, inc, exp, net, f, fa } = getSummary();
         q$("k1").textContent = bal ? "CHF " + chf(bal.s) : "–";
-        q$("k1d").textContent = bal ? "Stand " + dshow(bal.d) : "";
+        q$("k1d").textContent = bal ? (cfg.acc === "all" && cfg.accounts.length > 1 ? "Alle Konten, " : "") + "Stand " + dshow(bal.d) : "";
         q$("k2").textContent = "CHF " + chf(inc);
         q$("k3").textContent = "CHF " + chf(exp);
         const k4 = q$("k4");
         k4.textContent = (net > 0 ? "+ " : "") + "CHF " + chf(net);
         k4.className = "fd-val " + (net > 0 ? "text-emerald-400" : net < 0 ? "text-rose-400" : "");
 
-        q$("tt").textContent = "Geldtransfers: " + (cfg.showTransfers ? "an" : "aus");
+        renderAccBar();
+        renderAccounts();
+        renderRuleTable();
+        q$("stats").textContent = `${tx.length} Buchungen, ${Object.keys(rules).length} gelernte Regeln, ${tx.filter(t => !t.cat && !(t.sp && t.sp.length)).length} ohne Kategorie, ${cfg.deleted.length} gelöschte vermerkt.`;
 
-        const by = {};
-        fa.filter(t => t.a < 0).forEach(t => { const c = t.cat || "Ohne Kategorie"; by[c] = (by[c] || 0) - t.a; });
-        const e = Object.entries(by).sort((a, b) => b[1] - a[1]);
-        c1?.destroy();
-        c1 = new Chart(q$("c1"), {
-          type: "doughnut",
-          data: { labels: e.map(x => x[0]), datasets: [{ data: e.map(x => +x[1].toFixed(2)), backgroundColor: e.map((_, i) => COL[i % COL.length]), borderWidth: 1, borderColor: "#1e293b" }] },
-          options: { maintainAspectRatio: false, cutout: "60%", plugins: { legend: { position: "right", labels: { boxWidth: 10, color: "#cbd5e1" } } } }
-        });
-
-        const B = {};
-        fa.forEach(t => { const k = t.d.slice(0, 7); (B[k] ??= { i: 0, e: 0 }); if (t.a > 0) B[k].i += t.a; else B[k].e -= t.a; });
-        const ks = Object.keys(B).sort();
-        c2?.destroy();
-        c2 = new Chart(q$("c2"), {
-          type: "bar",
-          data: {
-            labels: ks.map(k => k.slice(5) + "." + k.slice(0, 4)),
-            datasets: [
-              { label: "Einnahmen", data: ks.map(k => +B[k].i.toFixed(2)), backgroundColor: "#0f766e", borderRadius: 3 },
-              { label: "Ausgaben", data: ks.map(k => +B[k].e.toFixed(2)), backgroundColor: "#c2603a", borderRadius: 3 }
-            ]
-          },
-          options: { maintainAspectRatio: false, scales: { x: { ticks: { color: "#94a3b8" } }, y: { beginAtZero: true, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } } }, plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1" } } } }
-        });
-
-        const qq = searchQ.trim().toLowerCase();
-        const g = f.filter(t => (!qq || t.t.toLowerCase().includes(qq)) && (!fcat || (fcat === "__none" ? !t.cat : t.cat === fcat)));
-        q$("cnt").textContent = `(${g.length})`;
-        q$("list").innerHTML = g.slice(0, 400).map(t => {
-          const cats = t.a < 0 ? EXP : INC;
-          return `<tr class="border-t border-slate-800">
-            <td class="px-5 py-2 whitespace-nowrap text-slate-400">${dshow(t.d)}</td>
-            <td class="py-2 pr-3 max-w-md truncate" title="${esc(t.t)}">${esc(t.t)}</td>
-            <td class="py-2 text-right whitespace-nowrap tabular-nums ${t.a < 0 ? "text-rose-400" : "text-emerald-400"}">${chf(t.a)}</td>
-            <td class="py-2 pl-4"><select data-txid="${esc(t.id)}" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100"><option value="">Ohne Kategorie</option>${cats.map(c => `<option${c === t.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></td>
-            <td class="py-2 text-xs text-slate-500">${esc(t.src || "")}</td>
-            <td class="py-2 pr-5"></td>
-          </tr>`;
-        }).join("") || `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Keine Buchungen vorhanden.</td></tr>`;
-
-        q$("stats").textContent = `${tx.length} Buchungen · ${Object.keys(rules).length} Regeln`;
+        if (fntab === "uebersicht") {
+          drawOverviewCharts(fa);
+          renderList();
+        } else if (fntab === "stat") {
+          renderAnalysis();
+        } else if (fntab === "budget") {
+          renderBudget(f);
+        }
         if (activeTab === "start") renderStart();
       }
 
-      // Events binden
-      hostEl.querySelectorAll("[data-fntab]").forEach(btn => {
-        btn.onclick = () => {
-          fntab = btn.dataset.fntab;
-          ["uebersicht", "stat", "budget", "set"].forEach(id => q$("p-" + id).classList.toggle("hidden", id !== fntab));
-          hostEl.querySelectorAll("[data-fntab]").forEach(b => {
-            const active = b.dataset.fntab === fntab;
-            b.className = "px-3 py-1.5 text-sm rounded-lg " + (active ? "bg-teal-700 text-white" : "text-slate-400 hover:bg-slate-800");
-          });
-        };
-      });
+      function switchFnTab(nextTab) {
+        fntab = nextTab;
+        ["uebersicht", "stat", "budget", "set"].forEach(id => q$("p-" + id).classList.toggle("hidden", id !== fntab));
+        hostEl.querySelectorAll("[data-fntab]").forEach(b => {
+          const active = b.dataset.fntab === fntab;
+          b.className = "px-3 py-1.5 text-sm rounded-lg " + (active ? "bg-teal-700 text-white" : "text-slate-400 hover:bg-slate-800");
+        });
+        renderFn();
+      }
 
-      const allCats = [...new Set([...EXP, ...INC])];
-      q$("fc").innerHTML = '<option value="">Alle Kategorien</option><option value="__none">Ohne Kategorie</option>' + allCats.map(c => `<option>${esc(c)}</option>`).join("");
-      q$("fc").onchange = e => { fcat = e.target.value; renderFn(); };
-      q$("q").addEventListener("input", e => { searchQ = e.target.value; renderFn(); });
+      // Split & Duplicates & Manual
+      let spT = null, spRows = [];
+      const spRest = () => Math.round((Math.abs(spT.a) - spRows.reduce((a, r) => a + (+r.a || 0), 0)) * 100) / 100;
+      function updRest() { const r = spRest(), e = q$("spRest"); e.textContent = "Noch offen: CHF " + chf(r); e.className = "text-sm " + (r === 0 ? "text-teal-400" : "text-rose-400"); }
+      function drawSplit() {
+        const cats = spT.a < 0 ? EXP : INC;
+        q$("spInfo").textContent = `${dshow(spT.d)}, ${spT.t.slice(0, 140)}, CHF ${chf(spT.a)}`;
+        q$("spRows").innerHTML = spRows.map((r, i) => `<div class="grid grid-cols-12 gap-2 items-center"><input data-sp="a" data-i="${i}" type="number" step="0.01" min="0" value="${r.a || ""}" placeholder="Betrag" class="fd-inp !mt-0 col-span-3"><input data-sp="n" data-i="${i}" value="${esc(r.n)}" placeholder="Beschreibung" class="fd-inp !mt-0 col-span-4"><select data-sp="cat" data-i="${i}" class="fd-inp !mt-0 col-span-4"><option value="">Ohne Kategorie</option>${cats.map(c => `<option${c === r.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select><button type="button" data-sp="del" data-i="${i}" class="col-span-1 text-slate-400 hover:text-rose-400">×</button></div>`).join("");
+        updRest();
+      }
+      function openSplit(u) {
+        const t = tx.find(x => uid(x) === u); if (!t) return; spT = t; const has = t.sp && t.sp.length;
+        spRows = has ? t.sp.map(p => ({ a: Math.abs(p.a), cat: p.cat || "", n: p.n || "" })) : [{ a: Math.abs(t.a), cat: t.cat || "", n: "" }, { a: 0, cat: "", n: "" }];
+        q$("spClear").classList.toggle("hidden", !has); drawSplit();
+        q$("splitModal").classList.remove("hidden"); q$("splitModal").classList.add("flex");
+      }
+      function closeSplit() { q$("splitModal").classList.add("hidden"); q$("splitModal").classList.remove("flex"); spT = null; }
+
+      let dupSet = [];
+      const keepScore = t => (t.sp && t.sp.length ? 8 : 0) + (t.src === "manuell" ? 4 : 0) + (t.cat ? 2 : 0) + (t.s != null ? 1 : 0);
+      function drawDup() {
+        q$("dupDays").value = cfg.dupDays;
+        const row = (t, tag, i, j) => `<div class="flex items-center gap-3 text-sm py-1.5 ${j == null ? "" : "bg-rose-950/20"} px-2 rounded">${j == null ? '<span class="w-4"></span>' : `<input type="checkbox" data-dup="${i}:${j}" ${tag ? "checked" : ""}>`}<span class="whitespace-nowrap text-slate-400 w-20">${dshow(t.d)}</span><span class="flex-1 truncate" title="${esc(t.t)}">${esc(t.t)}</span><span class="tabular-nums whitespace-nowrap">${chf(t.a)}</span><span class="text-xs text-slate-400 w-28 text-right">${esc(t.cat || "ohne Kat.")}</span><span class="text-xs w-16 text-right ${j == null ? "text-teal-400" : "text-rose-400"}">${j == null ? "behalten" : "löschen"}</span></div>`;
+        q$("dupList").innerHTML = dupSet.map((c, i) => `<div class="border border-slate-700 rounded-lg p-2">${row(c.keep, false, i, null)}${c.del.map((x, j) => row(x.t, x.on, i, j)).join("")}</div>`).join("") || `<p class="py-6 text-center text-slate-400 text-sm">Keine Duplikate gefunden.</p>`;
+        const n = dupSet.reduce((a, c) => a + c.del.filter(x => x.on).length, 0);
+        q$("dupInfo").textContent = dupSet.length ? `${dupSet.length} Gruppen, ${n} Buchungen werden gelöscht.` : "";
+      }
+      function scanDup() { dupSet = findDupes().map(cl => { cl = cl.map((t, i) => ({ t, i })).sort((a, b) => keepScore(b.t) - keepScore(a.t) || a.i - b.i).map(x => x.t); return { keep: cl[0], del: cl.slice(1).map(t => ({ t, on: true })) }; }); drawDup(); }
+      function delTx(list) { const set = new Set(list); list.forEach(t => { if (!t.man) cfg.deleted.push(uid(t)); }); tx = tx.filter(x => !set.has(x)); }
+
+      // Bind events
+      hostEl.querySelectorAll("[data-fntab]").forEach(btn => btn.onclick = () => switchFnTab(btn.dataset.fntab));
       q$("tt").onclick = () => { cfg.showTransfers = !cfg.showTransfers; saveMoney(); renderFn(); };
-      q$("per").value = cfg.per;
-      q$("per").onchange = e => { cfg.per = e.target.value; q$("custom").classList.toggle("hidden", cfg.per !== "c"); q$("custom").classList.toggle("flex", cfg.per === "c"); saveMoney(); renderFn(); };
+      q$("per").value = cfg.per; q$("from").value = cfg.from; q$("to").value = cfg.to; toggleCustom();
+      q$("per").onchange = e => { cfg.per = e.target.value; toggleCustom(); saveMoney(); renderFn(); };
+      q$("from").onchange = e => { cfg.from = e.target.value; saveMoney(); renderFn(); };
+      q$("to").onchange = e => { cfg.to = e.target.value; saveMoney(); renderFn(); };
+      q$("q").addEventListener("input", e => { searchQ = e.target.value; renderList(); });
+      q$("fc").onchange = e => { fcat = e.target.value; renderList(); };
+      q$("aboMode").onchange = e => { cfg.aboMode = e.target.value; saveMoney(); renderAnalysis(); };
+      q$("catFilter").addEventListener("change", e => { selectedExpenseCategory = e.target.value; renderCategoryDetail(inRange(scoped())); });
+      q$("budgetToAnalysis").onclick = () => { selectedExpenseCategory = selectedBudgetCategory; switchFnTab("stat"); renderCategoryDetail(inRange(scoped())); setTimeout(() => q$("catCard")?.scrollIntoView({ behavior: "smooth" }), 50); };
+      q$("ruleSearch").addEventListener("input", renderRuleTable);
+
+      const drop = q$("drop");
       q$("file").onchange = e => { importFiles([...e.target.files]); e.target.value = ""; };
+      ["dragover", "dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("border-teal-500"); }));
+      ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("border-teal-500"); }));
+      drop.addEventListener("drop", e => importFiles([...e.dataTransfer.files]));
+
       q$("list").addEventListener("change", e => {
-        if (!e.target.matches("select[data-txid]")) return;
-        const t = tx.find(x => x.id === e.target.dataset.txid); if (!t) return;
-        const cat = e.target.value; t.cat = cat; t.src = "manuell";
-        rules[rkey(t.t, t.a)] = cat;
-        if (q$("all").checked) tx.forEach(x => { if (x !== t && x.src !== "manuell" && rkey(x.t, x.a) === rkey(t.t, t.a)) { x.cat = cat; x.src = cat ? "Regel" : ""; } });
+        if (!e.target.matches("select[data-id]")) return;
+        const t = tx.find(x => uid(x) === e.target.dataset.id); if (!t) return;
+        const cat = e.target.value, k = rkey(t.t, t.a);
+        t.cat = cat; t.src = "manuell";
+        if (cat) rules[k] = cat; else delete rules[k];
+        if (q$("all").checked) tx.forEach(x => { if (x !== t && x.src !== "manuell" && rkey(x.t, x.a) === k) { x.cat = cat; x.src = cat ? "Regel" : ""; } });
         saveMoney(); renderFn();
       });
 
-      q$("key").value = cfg.key || "";
-      q$("model").value = cfg.model || "llama-3.1-8b-instant";
-      q$("saveCfg").onclick = () => { cfg.key = q$("key").value.trim(); cfg.model = q$("model").value.trim() || "llama-3.1-8b-instant"; saveMoney(); showFnMsg("Gespeichert.", "ok"); };
-      q$("reclass").onclick = async () => {
-        const open = tx.filter(t => !t.cat);
-        const r = await classify(open);
-        saveMoney(); renderFn();
-        showFnMsg(r.err ? "Fehler: " + r.err : `${r.done} Buchungen kategorisiert.`, r.err ? "err" : "ok");
+      hostEl.addEventListener("click", e => {
+        const b = e.target.closest("[data-acc]"); if (b) { cfg.acc = b.dataset.acc; saveMoney(); renderFn(); return; }
+        const s2 = e.target.closest("[data-split]"); if (s2) { openSplit(s2.dataset.split); return; }
+        const del = e.target.closest("[data-del]"); if (del) { const t = tx.find(x => uid(x) === del.dataset.del); if (t && confirm(`Buchung «${t.t.slice(0, 80)}» löschen?`)) { delTx([t]); saveMoney(); renderFn(); showMsg("Buchung gelöscht.", "ok"); } return; }
+        const delr = e.target.closest("[data-delrule]"); if (delr) { const rk = delr.dataset.delrule; if (confirm(`Regel "${rk}" löschen?`)) { delete rules[rk]; saveMoney(); renderFn(); showMsg("Regel gelöscht.", "ok"); } return; }
+        const rn = e.target.closest("[data-accren]"); if (rn) { const a = cfg.accounts.find(x => x.id === rn.dataset.accren), n = (prompt("Neuer Name:", a.name) || "").trim(); if (n) { a.name = n; saveMoney(); renderFn(); } return; }
+        const dl = e.target.closest("[data-accdel]"); if (dl) { const a = cfg.accounts.find(x => x.id === dl.dataset.accdel); if (a && confirm("Konto löschen?")) { tx = tx.filter(t => t.acc !== a.id); cfg.accounts = cfg.accounts.filter(x => x !== a); if (cfg.acc === a.id) cfg.acc = "all"; saveMoney(); renderFn(); } return; }
+        const addc = e.target.closest("[data-addcat]"); if (addc) { const name = (prompt("Neue Kategorie:") || "").trim().slice(0, 40); if (name && !EXP.includes(name)) { cfg.customCats[addc.dataset.addcat].push(name); applyCustomCats(); saveMoney(); renderFn(); } return; }
+        const delc = e.target.closest("[data-delcat]"); if (delc) { const c = delc.dataset.delcat; for (const g of ["fixed", "running"]) cfg.customCats[g] = cfg.customCats[g].filter(x => x !== c); const idx = EXP.indexOf(c); if (idx >= 0) EXP.splice(idx, 1); saveMoney(); renderFn(); return; }
+        const brow = e.target.closest("[data-budget-row]"); if (brow && !e.target.matches("input")) { selectedBudgetCategory = brow.dataset.budgetRow; renderBudget(inRange(scoped())); }
+      });
+
+      hostEl.addEventListener("change", e => {
+        if (e.target.matches("[data-budget]")) {
+          const c = e.target.dataset.budget;
+          if (e.target.value.trim() === "") delete cfg.budgets[c]; else cfg.budgets[c] = Math.max(0, Number(e.target.value) || 0);
+          saveMoney(); renderFn();
+        }
+      });
+
+      // Rule modal
+      q$("openNewRuleModal").onclick = () => { q$("newRuleCat").innerHTML = [...EXP, ...INC].map(c => `<option>${esc(c)}</option>`).join(""); q$("newRuleKey").value = ""; q$("ruleModal").classList.remove("hidden"); q$("ruleModal").classList.add("flex"); };
+      q$("ruleModalCancel").onclick = () => { q$("ruleModal").classList.add("hidden"); q$("ruleModal").classList.remove("flex"); };
+      q$("ruleModalSave").onclick = () => { const k = (q$("newRuleKey").value || "").trim().toLowerCase(); if (!k) return; rules[`v2:${q$("newRuleTyp").value}:${k}`] = q$("newRuleCat").value; saveMoney(); q$("ruleModal").classList.add("hidden"); q$("ruleModal").classList.remove("flex"); renderFn(); showMsg("Regel gespeichert.", "ok"); };
+
+      // Manual tx modal
+      function manCats() { const list = q$("manTyp").value === "in" ? INC : EXP; q$("manCat").innerHTML = '<option value="">Ohne Kategorie</option>' + list.map(c => `<option>${esc(c)}</option>`).join(""); }
+      q$("addTx").onclick = () => { q$("manTyp").value = "out"; q$("manDate").value = fmt(new Date()); q$("manTitle").value = ""; q$("manAmt").value = ""; q$("manErr").classList.add("hidden"); manCats(); q$("manAccWrap").classList.toggle("hidden", cfg.accounts.length <= 1); q$("manAcc").innerHTML = cfg.accounts.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join(""); q$("manModal").classList.remove("hidden"); q$("manModal").classList.add("flex"); };
+      q$("manCancel").onclick = () => { q$("manModal").classList.add("hidden"); q$("manModal").classList.remove("flex"); };
+      q$("manTyp").onchange = manCats;
+      q$("manSave").onclick = () => {
+        const d = q$("manDate").value, title = q$("manTitle").value.trim(), amt = Math.abs(parseFloat((q$("manAmt").value || "").replace(/['’\s]/g, "").replace(",", ".")));
+        if (!d || !title || !amt || !isFinite(amt)) { q$("manErr").textContent = "Bitte Datum, Titel und Betrag prüfen."; q$("manErr").classList.remove("hidden"); return; }
+        const a = +(q$("manTyp").value === "out" ? -amt : amt).toFixed(2), cat = q$("manCat").value, acc = q$("manAcc").value || cfg.accounts[0].id;
+        tx.push({ id: "man-" + Date.now().toString(36), d, t: title, a, s: null, pf: "", o: 0, cat, src: cat ? "manuell" : "", acc, man: true });
+        saveMoney(); q$("manModal").classList.add("hidden"); q$("manModal").classList.remove("flex"); renderFn(); showMsg("Buchung hinzugefügt.", "ok");
       };
-      q$("exp").onclick = () => {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(new Blob([JSON.stringify({ tx, rules, cfg }, null, 2)], { type: "application/json" }));
-        a.download = "finanzdaten-" + fmt(new Date()) + ".json";
-        a.click();
+
+      // Dup modal
+      q$("findDup").onclick = () => { scanDup(); q$("dupModal").classList.remove("hidden"); q$("dupModal").classList.add("flex"); };
+      q$("dupCancel").onclick = () => { q$("dupModal").classList.add("hidden"); q$("dupModal").classList.remove("flex"); };
+      q$("dupDays").onchange = e => { cfg.dupDays = Math.min(14, Math.max(0, parseInt(e.target.value) || 0)); saveMoney(); scanDup(); };
+      q$("dupList").addEventListener("change", e => { const d = e.target.dataset.dup; if (d == null) return; const [i, j] = d.split(":").map(Number); dupSet[i].del[j].on = e.target.checked; drawDup(); });
+      q$("dupApply").onclick = () => { const del = []; dupSet.forEach(c => c.del.filter(x => x.on).forEach(x => del.push(x.t))); if (!del.length) return; delTx(del); saveMoney(); q$("dupModal").classList.add("hidden"); q$("dupModal").classList.remove("flex"); renderFn(); showMsg(`${del.length} Duplikate gelöscht.`, "ok"); };
+
+      // Split modal
+      q$("spRows").addEventListener("input", e => { const d = e.target.dataset; if (d.sp === "a") { spRows[+d.i].a = parseFloat(e.target.value) || 0; updRest(); } else if (d.sp === "n") spRows[+d.i].n = e.target.value; });
+      q$("spRows").addEventListener("change", e => { const d = e.target.dataset; if (d.sp === "cat") spRows[+d.i].cat = e.target.value; });
+      q$("spRows").addEventListener("click", e => { const d = e.target.dataset; if (d.sp === "del") { spRows.splice(+d.i, 1); if (!spRows.length) spRows.push({ a: 0, cat: "", n: "" }); drawSplit(); } });
+      q$("spAdd").onclick = () => { spRows.push({ a: Math.max(0, spRest()), cat: "", n: "" }); drawSplit(); };
+      q$("spCancel").onclick = closeSplit;
+      q$("spClear").onclick = () => { delete spT.sp; spT.src = spT.cat ? "manuell" : ""; closeSplit(); saveMoney(); renderFn(); };
+      q$("spSave").onclick = () => { const rows = spRows.filter(r => +r.a > 0); if (rows.length < 2 || spRest() !== 0) { alert("Teile prüfen (mind. 2 Teile, Rest 0.00)."); return; } const sg = spT.a < 0 ? -1 : 1; spT.sp = rows.map(r => ({ a: +(sg * r.a).toFixed(2), cat: r.cat, n: r.n.trim() })); spT.src = "geteilt"; closeSplit(); saveMoney(); renderFn(); };
+      q$("spAI").onclick = async () => {
+        if (!cfg.key) return alert("Kein Groq-API-Key hinterlegt.");
+        const idx = spRows.map((r, i) => i).filter(i => spRows[i].n.trim()); if (!idx.length) return alert("Beschreibung ausfüllen.");
+        const cats = spT.a < 0 ? EXP : INC;
+        const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify({ model: cfg.model || "llama-3.1-8b-instant", temperature: 0, messages: [{ role: "user", content: `Ordne jedem Teil eine Kategorie zu. Erlaubt: ${cats.join(", ")}. Teile: ${JSON.stringify(idx.map(i => ({ id: i, beschreibung: spRows[i].n, betrag: spRows[i].a })))}. Antworte nur als JSON: {"results":[{"id":0,"category":"Lebensmittel"}]}` }] }) });
+        const content = (await r.json()).choices?.[0]?.message?.content || "";
+        const parsed = JSON.parse(content.slice(content.indexOf("{"), content.lastIndexOf("}") + 1));
+        for (const x of parsed.results || []) { if (spRows[x.id] && cats.includes(x.category)) spRows[x.id].cat = x.category; }
+        drawSplit();
       };
+
+      // Settings
+      q$("key").value = cfg.key || ""; q$("model").value = cfg.model || "llama-3.1-8b-instant";
+      q$("saveCfg").onclick = () => { cfg.key = q$("key").value.trim(); cfg.model = q$("model").value.trim() || "llama-3.1-8b-instant"; saveMoney(); showMsg("Einstellungen gespeichert.", "ok"); };
+      q$("reclass").onclick = async () => { const open = tx.filter(t => !t.cat && !(t.sp && t.sp.length)); const n = applyRules(open); saveMoney(); renderFn(); const res = await runClassify(open, `${n} per Regel zugeordnet.`); showMsg(typeof res === "string" ? res : (res.err ? res.text + " Fehler: " + res.err : res.text), res.err ? "err" : "ok"); };
+      q$("resetAI").onclick = () => { if (confirm("KI-/Regel-Zuordnungen entfernen?")) { tx.forEach(t => { if (t.src === "KI" || t.src === "Regel") { t.cat = ""; t.src = ""; } }); saveMoney(); renderFn(); showMsg("Zurückgesetzt.", "ok"); } };
+      q$("addAcc").onclick = () => { const name = (prompt("Name des Kontos:") || "").trim(); if (!name) return; const ib = (prompt("IBAN (optional):") || "").replace(/\s+/g, "").toUpperCase(); cfg.accounts.push({ id: "a" + Date.now().toString(36), name, iban: ib }); saveMoney(); renderFn(); showMsg("Konto hinzugefügt.", "ok"); };
+      q$("exp").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ tx, rules, per: cfg.per, customCats: cfg.customCats, budgets: cfg.budgets, accounts: cfg.accounts, deleted: cfg.deleted }, null, 1)], { type: "application/json" })); a.download = "finanzdaten-" + fmt(new Date()) + ".json"; a.click(); };
       q$("imp").onchange = async e => {
         try {
-          const d = JSON.parse(await e.target.files[0].text());
-          if (!Array.isArray(d.tx)) throw new Error("Ungültiges JSON.");
-          const ids = new Set(tx.map(x => x.id));
-          let added = 0;
-          d.tx.forEach(t => { if (!ids.has(t.id)) { tx.push(t); added++; } });
-          Object.assign(rules, d.rules || {});
-          if (d.cfg?.budgets) Object.assign(cfg.budgets, d.cfg.budgets);
-          saveMoney(); renderFn();
-          showFnMsg(`${added} neue Buchungen importiert.`, "ok");
-        } catch (err) { showFnMsg("Import fehlgeschlagen: " + err.message, "err"); }
+          const d = JSON.parse(await e.target.files[0].text()); if (!Array.isArray(d.tx)) throw new Error("Ungültige Exportdatei.");
+          const idm = {}; for (const a of d.accounts || []) { const ex = cfg.accounts.find(x => x.id === a.id || (a.iban && x.iban === a.iban)); if (ex) idm[a.id] = ex.id; else cfg.accounts.push(a); }
+          const ids = new Set(tx.map(uid)); let n = 0;
+          d.tx.forEach(t => { t.acc = idm[t.acc] || t.acc || cfg.accounts[0].id; if (!ids.has(uid(t))) { tx.push(t); n++; } });
+          Object.assign(rules, d.rules || {}); if (d.budgets) Object.assign(cfg.budgets, d.budgets);
+          cfg.deleted = [...new Set([...cfg.deleted, ...(Array.isArray(d.deleted) ? d.deleted : [])])];
+          saveMoney(); renderFn(); showMsg(`Import erfolgreich (${n} neue).`, "ok");
+        } catch (err) { showMsg("Import fehlgeschlagen: " + err.message, "err"); }
         e.target.value = "";
       };
-      q$("clrAll").onclick = () => {
-        if (confirm("Alle Finanzdaten wirklich löschen?")) { tx = []; rules = {}; saveMoney(); renderFn(); showFnMsg("Gelöscht.", "ok"); }
-      };
+      q$("clrDeleted").onclick = () => { if (confirm(cfg.deleted.length + " gelöschte Buchungen wieder zulassen?")) { cfg.deleted = []; saveMoney(); renderFn(); showMsg("Gelöscht-Liste geleert.", "ok"); } };
+      q$("clrRules").onclick = () => { if (confirm("Alle gelernten Regeln löschen?")) { rules = {}; saveMoney(); renderFn(); showMsg("Regeln gelöscht.", "ok"); } };
+      q$("clrAll").onclick = () => { if (confirm("Wirklich alle Finanzdaten löschen?")) { tx = []; rules = {}; cfg.deleted = []; saveMoney(); renderFn(); showMsg("Alles gelöscht.", "ok"); } };
 
       renderFn();
       return { render: renderFn, getSummary };
