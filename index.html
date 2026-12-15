@@ -63,8 +63,15 @@
       try { return JSON.parse(raw); } catch { return fallback; }
     }
 
-    function writeLocal(key, value) {
+    function readTs() {
+      try { return JSON.parse(localStorage.getItem("lifeosmeta_ts") || "{}"); } catch { return {}; }
+    }
+
+    function writeLocal(key, value, ts) {
       localStorage.setItem("lifeos_" + key, JSON.stringify(value));
+      const m = readTs();
+      m[key] = ts || new Date().toISOString();
+      localStorage.setItem("lifeosmeta_ts", JSON.stringify(m));
     }
 
     function updateStatusBadge() {
@@ -94,11 +101,19 @@
       sbClient = window.supabase.createClient(cfg.url, cfg.anonKey);
       const { data } = await sbClient.auth.getSession();
       currentUser = data?.session?.user || null;
+      if (currentUser) await Store.pullCloudToLocal();
 
-      sbClient.auth.onAuthStateChange((_event, session) => {
+      sbClient.auth.onAuthStateChange((event, session) => {
         currentUser = session?.user || null;
         updateStatusBadge();
-        if (activeTab === "more") renderView();
+        if (event === "SIGNED_IN" && currentUser) {
+          setTimeout(async () => {
+            const r = await Store.pullCloudToLocal();
+            if (r.changed || activeTab === "more") renderView();
+          }, 0);
+        } else if (activeTab === "more") {
+          renderView();
+        }
       });
 
       updateStatusBadge();
@@ -124,19 +139,34 @@
       },
 
       async set(key, value) {
-        writeLocal(key, value);
+        const ts = new Date().toISOString();
+        writeLocal(key, value, ts);
         if (sbClient && currentUser) {
-          const { error } = await sbClient
-            .from("user_state")
-            .upsert({
-              user_id: currentUser.id,
-              module_key: key,
-              payload: value,
-              updated_at: new Date().toISOString()
-            }, { onConflict: "user_id,module_key" });
-
+          const { error } = await sbClient.from("user_state").upsert(
+            { user_id: currentUser.id, module_key: key, payload: value, updated_at: ts },
+            { onConflict: "user_id,module_key" });
           if (error) console.error("Supabase Sync-Fehler:", error.message);
         }
+      },
+
+      async pullCloudToLocal(force = false) {
+        if (!sbClient || !currentUser) return { changed: 0 };
+        const { data, error } = await sbClient
+          .from("user_state").select("module_key,payload,updated_at")
+          .eq("user_id", currentUser.id);
+        if (error) { console.error("Pull-Fehler:", error.message); return { changed: 0, error: error.message }; }
+        const ts = readTs();
+        let changed = 0;
+        for (const row of data || []) {
+          if (row.module_key === "test") continue;
+          const hasLocal = localStorage.getItem("lifeos_" + row.module_key) !== null;
+          const localTs = ts[row.module_key] ? Date.parse(ts[row.module_key]) : 0;
+          if (force || !hasLocal || (localTs && Date.parse(row.updated_at) > localTs)) {
+            writeLocal(row.module_key, row.payload, row.updated_at);
+            changed++;
+          }
+        }
+        return { changed };
       },
 
       async pushLocalToCloud() {
@@ -1150,6 +1180,7 @@
                 <div class="space-y-3 text-sm">
                   <p class="text-teal-300">Eingeloggt als <strong>${currentUser.email}</strong></p>
                   <div class="flex flex-wrap gap-2">
+                    <button onclick="pullNow()" class="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-600 text-white">Cloud -> Lokal holen</button>
                     <button onclick="pushNow()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100">Lokal -> Cloud laden</button>
                     <button onclick="logoutUser()" class="px-3.5 py-2 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-800/60">Ausloggen</button>
                   </div>
@@ -1211,6 +1242,12 @@
       currentUser = null;
       authMessage = "Ausgeloggt.";
       updateStatusBadge();
+      renderView();
+    }
+
+    async function pullNow() {
+      const r = await Store.pullCloudToLocal(true);
+      authMessage = r.error ? "Fehler: " + r.error : r.changed + " Module aus der Cloud geholt.";
       renderView();
     }
 
