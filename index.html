@@ -1113,6 +1113,101 @@
       `;
     }
 
+    let calRange = 14, calHidden = [], calNames = [];
+
+    function calEsc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function calData() { return readLocal("calendar", null); }
+    function calEvents() {
+      const d = calData();
+      if (!d || !Array.isArray(d.events)) return [];
+      return d.events.map(e => {
+        const allDay = !!e.allDay;
+        const s = allDay ? new Date(e.start + "T00:00:00") : new Date(e.start);
+        const en = allDay ? new Date((e.end || e.start) + "T23:59:59") : new Date(e.end || e.start);
+        return { ...e, cal: e.cal || "Kalender", allDay, s, en };
+      }).sort((a, b) => a.s - b.s);
+    }
+    function calUpcoming(days, hidden = []) {
+      const now = new Date(), horizon = new Date(now.getTime() + days * 864e5);
+      return calEvents().filter(e => e.en >= now && e.s <= horizon && !hidden.includes(e.cal));
+    }
+    function calKey(d) {
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+    function calColor(name) {
+      const pal = ["#14b8a6", "#6366f1", "#f59e0b", "#ec4899", "#84cc16", "#f97316"];
+      let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      return pal[h % pal.length];
+    }
+    function calHM(d) { return d.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" }); }
+    function calSetRange(n) { calRange = n; renderCalendar(); }
+    function calToggle(i) {
+      const n = calNames[i];
+      calHidden = calHidden.includes(n) ? calHidden.filter(x => x !== n) : [...calHidden, n];
+      renderCalendar();
+    }
+
+    function calendarStartCard() {
+      const d = calData();
+      const next = d ? calUpcoming(30).slice(0, 4) : [];
+      const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
+      const todayK = calKey(new Date()), tomorrowK = calKey(new Date(Date.now() + 864e5));
+      const rows = next.map(e => {
+        const k = e.s < startToday ? todayK : calKey(e.s);
+        const day = k === todayK ? "Heute" : k === tomorrowK ? "Morgen" : e.s.toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "numeric" });
+        return `<div class="text-sm flex gap-2"><span class="text-slate-400 whitespace-nowrap">${day}${e.allDay ? "" : " " + calHM(e.s)}</span><span class="truncate">${calEsc(e.title)}</span></div>`;
+      }).join("");
+      return `<div onclick="switchTab('calendar')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-1.5 hover:border-teal-600/60">
+        <h2 class="text-sm font-medium text-teal-300">Nächste Termine</h2>
+        ${rows || `<p class="text-sm text-slate-400">${d ? "Keine Termine in den nächsten 30 Tagen." : "Noch nicht synchronisiert."}</p>`}
+      </div>`;
+    }
+
+    function renderCalendar() {
+      const app = document.getElementById("app");
+      const d = calData();
+      if (!d) {
+        app.innerHTML = placeholderCard("Kalender", "Noch keine Termine. Starte sync_calendar.py auf dem PC, danach erscheinen sie hier.");
+        return;
+      }
+      calNames = [...new Set(calEvents().map(e => e.cal))];
+      const list = calUpcoming(calRange, calHidden);
+      const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
+      const groups = {};
+      list.forEach(e => { const k = calKey(e.s < startToday ? startToday : e.s); (groups[k] ??= []).push(e); });
+      const todayK = calKey(new Date()), tomorrowK = calKey(new Date(Date.now() + 864e5));
+
+      const days = Object.keys(groups).sort().map(k => {
+        const dd = new Date(k + "T12:00:00");
+        const label = (k === todayK ? "Heute, " : k === tomorrowK ? "Morgen, " : "") + dd.toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" });
+        const items = groups[k].map(e => `
+          <div class="flex gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3">
+            <span class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style="background:${calColor(e.cal)}"></span>
+            <div class="min-w-0 flex-1">
+              <div class="font-medium">${calEsc(e.title)}</div>
+              <div class="text-xs text-slate-400">${e.allDay ? "ganztägig" : calHM(e.s) + "–" + calHM(e.en)}${e.location ? " · " + calEsc(e.location) : ""}</div>
+            </div>
+            ${calNames.length > 1 ? `<span class="text-xs text-slate-500 whitespace-nowrap">${calEsc(e.cal)}</span>` : ""}
+          </div>`).join("");
+        return `<div class="space-y-2"><h3 class="text-sm font-semibold text-teal-300">${label}</h3>${items}</div>`;
+      }).join("");
+
+      const synced = d.synced ? new Date(d.synced) : null;
+      const stale = synced && Date.now() - synced.getTime() > 36 * 36e5;
+      const rangeBtn = n => `<button onclick="calSetRange(${n})" class="px-3 py-1 rounded-full border text-sm ${calRange === n ? "bg-teal-700 border-teal-700 text-white" : "border-slate-700 text-slate-300 hover:bg-slate-800"}">${n} Tage</button>`;
+      const chips = calNames.length > 1 ? calNames.map((n, i) => `<button onclick="calToggle(${i})" class="px-3 py-1 rounded-full border text-sm ${calHidden.includes(n) ? "border-slate-800 text-slate-600 line-through" : "border-slate-700 text-slate-200"}"><span class="inline-block h-2 w-2 rounded-full mr-1.5" style="background:${calColor(n)}"></span>${calEsc(n)}</button>`).join("") : "";
+
+      app.innerHTML = `
+        <div class="space-y-5 max-w-2xl">
+          <div class="flex flex-wrap items-center gap-2">${[7, 14, 30, 60].map(rangeBtn).join("")}</div>
+          ${chips ? `<div class="flex flex-wrap gap-2">${chips}</div>` : ""}
+          ${days || `<p class="text-sm text-slate-400">Keine Termine in diesem Zeitraum.</p>`}
+          <p class="text-xs ${stale ? "text-amber-400" : "text-slate-500"}">${synced ? "Zuletzt synchronisiert: " + synced.toLocaleString("de-CH") + (stale ? " (veraltet, sync_calendar.py erneut starten)" : "") : ""}</p>
+        </div>`;
+    }
+
     function renderStart() {
       const app = document.getElementById("app");
       if (activeTab !== "start") return;
@@ -1124,7 +1219,7 @@
       app.innerHTML = `
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
           ${placeholderCard("Garmin / Körper", "Platz für Schlaf, HRV, Ruhepuls & Schritte.", "body")}
-          ${placeholderCard("Kalender", "Platz für heutige Termine & Google Cal Sync.", "calendar")}
+          ${calendarStartCard()}
           ${placeholderCard("Noten", "Platz für aktuellen Schnitt & nächste Prüfung.", "grades")}
           <div onclick="switchTab('money')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-1.5 hover:border-teal-600/60">
             <h2 class="text-sm font-medium text-teal-300">Finanzen</h2>
@@ -1145,7 +1240,7 @@
         app.innerHTML = `<div id="money-host"></div>`;
         moneyModule = createMoneyModule(document.getElementById("money-host"));
       } else if (activeTab === "calendar") {
-        app.innerHTML = placeholderCard("Kalender & Google Calendar Sync", "Modul-Platzhalter: Termine anzeigen & mit Google Calendar synchronisieren.");
+        renderCalendar();
       } else if (activeTab === "body") {
         app.innerHTML = placeholderCard("Körper & Garmin", "Modul-Platzhalter: Daten aus deinem Python-garminconnect-Skript.");
       } else if (activeTab === "grades") {
@@ -1268,12 +1363,7 @@
         navigator.serviceWorker.register("./sw.js").catch(() => {});
       });
     }
-document.addEventListener("visibilitychange", async () => {
-  if (document.visibilityState === "visible" && currentUser) {
-    const r = await Store.pullCloudToLocal();
-    if (r.changed) renderView();
-  }
-});
+
     (async () => {
       renderNav();
       await initSupabase();
