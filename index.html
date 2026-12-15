@@ -1268,7 +1268,12 @@
         navigator.serviceWorker.register("./sw.js").catch(() => {});
       });
     }
-
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "visible" && currentUser) {
+    const r = await Store.pullCloudToLocal();
+    if (r.changed) renderView();
+  }
+});
     (async () => {
       renderNav();
       await initSupabase();
