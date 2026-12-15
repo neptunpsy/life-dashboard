@@ -5,9 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f766e" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <title>Life Dashboard — Gerüst</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>Life Dashboard</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>tailwind.config = { darkMode: "class" }</script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .fd-card { background-color: rgb(30 41 59 / 0.85); border: 1px solid rgb(51 65 85); border-radius: 0.75rem; padding: 1.25rem; }
+    .fd-lbl { font-size: 0.875rem; color: rgb(148 163 184); }
+    .fd-val { font-size: 1.5rem; line-height: 2rem; font-weight: 600; margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
+    .fd-inp { margin-top: 0.25rem; width: 100%; border: 1px solid rgb(51 65 85); border-radius: 0.375rem; padding: 0.375rem 0.5rem; background-color: rgb(15 23 42); color: rgb(241 245 249); }
+    .fd-btn { border: 1px solid rgb(51 65 85); background-color: rgb(30 41 59); border-radius: 0.375rem; padding: 0.375rem 0.75rem; font-size: 0.875rem; color: rgb(241 245 249); }
+    .fd-btn:hover { background-color: rgb(51 65 85); }
+    .fd-btn-p { border-radius: 0.375rem; padding: 0.375rem 0.75rem; font-size: 0.875rem; background-color: rgb(15 118 110); color: #fff; }
+    .fd-btn-p:hover { background-color: rgb(17 94 89); }
+  </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen pb-20 md:pb-8">
   <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
@@ -42,6 +55,7 @@
     let currentUser = null;
     let activeTab = "start";
     let authMessage = "";
+    let moneyModule = null;
 
     function readLocal(key, fallback = null) {
       const raw = localStorage.getItem("lifeos_" + key);
@@ -60,7 +74,7 @@
         badge.textContent = "Cloud: " + (currentUser.email || "Verbunden");
         badge.className = "text-xs px-2.5 py-1 rounded-full bg-teal-950 text-teal-300 border border-teal-700/60";
       } else if (sbClient) {
-        badge.textContent = "Supabase bereit (nicht eingeloggt)";
+        badge.textContent = "Supabase bereit";
         badge.className = "text-xs px-2.5 py-1 rounded-full bg-slate-800 text-amber-300";
       } else {
         badge.textContent = "Lokal";
@@ -90,7 +104,6 @@
       updateStatusBadge();
     }
 
-    // Zentrale Speicherschicht: lokal als Cache + Supabase bei aktivem Login
     const Store = {
       async get(key, fallback = null) {
         const localVal = readLocal(key, undefined);
@@ -122,9 +135,7 @@
               updated_at: new Date().toISOString()
             }, { onConflict: "user_id,module_key" });
 
-          if (error) {
-            console.error("Supabase Sync-Fehler:", error.message);
-          }
+          if (error) console.error("Supabase Sync-Fehler:", error.message);
         }
       },
 
@@ -138,9 +149,419 @@
         for (const key of keys) {
           await this.set(key, readLocal(key));
         }
-        return { ok: true, msg: `${keys.length} lokale Einträge in Supabase gesichert.` };
+        return { ok: true, msg: `${keys.length} Module in Supabase gesichert.` };
       }
     };
+
+    function createMoneyModule(hostEl) {
+      const INC = ["Geschenke", "Arbeit", "Sonstiges", "Taschengeld", "Geldtransfer"];
+      const EXP = ["Lebensmittel", "Ausgang", "Kleidung/Schuhe", "Freizeit", "Coiffeur", "Geschenke", "Anschaffungen", "Körperpflege", "Krankenkasse", "Handy", "Abos", "Hobbybeiträge", "ÖV-Abo", "Versicherungen", "Miete", "Geldtransfer"];
+      const API = "https://api.groq.com/openai/v1/chat/completions";
+      const COL = ["#0f766e", "#4f6d8f", "#b7791f", "#9b4d6a", "#5f8a4f", "#c2603a", "#6b5fa5", "#3f8f9b", "#a3a03a", "#8a6f5a", "#cf7f9f", "#5a7d7c", "#7a8aa0", "#b58b4c", "#6c7a3f", "#64748b"];
+      const FIXED_CATS = ["Krankenkasse", "Handy", "Abos", "Hobbybeiträge", "ÖV-Abo", "Versicherungen", "Miete"];
+      const RUNNING_CATS = ["Lebensmittel", "Ausgang", "Kleidung/Schuhe", "Freizeit", "Coiffeur", "Geschenke", "Anschaffungen", "Körperpflege"];
+
+      hostEl.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div class="flex flex-wrap gap-1">
+              <button type="button" data-fntab="uebersicht" class="px-3 py-1.5 text-sm rounded-lg bg-teal-700 text-white">Übersicht</button>
+              <button type="button" data-fntab="stat" class="px-3 py-1.5 text-sm rounded-lg text-slate-400 hover:bg-slate-800">Analyse</button>
+              <button type="button" data-fntab="budget" class="px-3 py-1.5 text-sm rounded-lg text-slate-400 hover:bg-slate-800">Budget</button>
+              <button type="button" data-fntab="set" class="px-3 py-1.5 text-sm rounded-lg text-slate-400 hover:bg-slate-800">Einstellungen</button>
+            </div>
+          </div>
+
+          <div data-fn="accBar" class="hidden"></div>
+          <div data-fn="msg" class="hidden text-sm rounded-lg px-4 py-2"></div>
+
+          <section data-fn="p-uebersicht" class="space-y-5">
+            <label data-fn="drop" class="block cursor-pointer rounded-xl border-2 border-dashed border-slate-700 bg-slate-900 px-4 py-5 text-center text-sm text-slate-400 hover:border-teal-500">
+              PostFinance-CSV hierher ziehen oder klicken zum Auswählen
+              <input data-fn="file" type="file" accept=".csv,text/csv" multiple class="hidden">
+            </label>
+
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+              <span class="text-slate-400">Zeitraum</span>
+              <select data-fn="per" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100">
+                <option value="m">Aktueller Monat</option>
+                <option value="lm">Letzter Monat</option>
+                <option value="3m">Letzte 3 Monate</option>
+                <option value="y">Dieses Jahr</option>
+                <option value="all">Alle Daten</option>
+                <option value="c">Von – Bis</option>
+              </select>
+              <button type="button" data-fn="tt" class="fd-btn !py-1 !text-xs sm:ml-auto"></button>
+              <span data-fn="custom" class="hidden items-center gap-2">
+                <input data-fn="from" type="date" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100">
+                <input data-fn="to" type="date" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100">
+              </span>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="fd-card"><div class="fd-lbl">Kontostand</div><div data-fn="k1" class="fd-val">–</div><div data-fn="k1d" class="text-xs text-slate-400 mt-1"></div></div>
+              <div class="fd-card"><div class="fd-lbl">Einnahmen</div><div data-fn="k2" class="fd-val">–</div></div>
+              <div class="fd-card"><div class="fd-lbl">Ausgaben</div><div data-fn="k3" class="fd-val">–</div></div>
+              <div class="fd-card"><div class="fd-lbl">Netto</div><div data-fn="k4" class="fd-val">–</div></div>
+            </div>
+
+            <div class="grid lg:grid-cols-2 gap-4">
+              <div class="fd-card"><div class="fd-lbl mb-2">Ausgaben nach Kategorie</div><div class="relative h-72"><canvas data-fn="c1"></canvas></div></div>
+              <div class="fd-card"><div class="fd-lbl mb-2">Verlauf: Einnahmen und Ausgaben</div><div class="relative h-72"><canvas data-fn="c2"></canvas></div></div>
+            </div>
+
+            <div class="fd-card !p-0">
+              <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-slate-800">
+                <div class="flex flex-wrap items-center gap-2">
+                  <div class="fd-lbl">Transaktionen <span data-fn="cnt" class="text-slate-500"></span></div>
+                  <button data-fn="addTx" type="button" class="fd-btn-p !py-1 !text-xs">+ Buchung</button>
+                  <button data-fn="findDup" type="button" class="fd-btn !py-1 !text-xs">Duplikate prüfen</button>
+                </div>
+                <label class="text-xs text-slate-400 flex items-center gap-1.5"><input data-fn="all" type="checkbox" checked> Gleiche Buchungstexte mitanpassen</label>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 px-5 py-2 border-b border-slate-800 text-sm">
+                <input data-fn="q" type="search" placeholder="Im Buchungstext suchen …" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100 w-full sm:w-72">
+                <select data-fn="fc" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100"></select>
+              </div>
+              <div class="max-h-[30rem] overflow-y-auto">
+                <table class="w-full text-sm">
+                  <thead class="sticky top-0 bg-slate-900 text-left text-xs text-slate-400">
+                    <tr><th class="px-5 py-2 font-normal">Datum</th><th class="py-2 font-normal">Avisierungstext</th><th class="py-2 text-right font-normal">Betrag</th><th class="py-2 pl-4 font-normal">Kategorie</th><th class="py-2 font-normal">Quelle</th><th class="py-2 pr-5"></th></tr>
+                  </thead>
+                  <tbody data-fn="list"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section data-fn="p-stat" class="hidden space-y-5">
+            <div class="fd-card"><div class="fd-lbl mb-2">Ausgaben pro Kategorie und Monat <span class="text-slate-500">(letzte 12 Monate)</span></div><div class="relative h-72"><canvas data-fn="c4"></canvas></div></div>
+            <div class="grid lg:grid-cols-2 gap-4">
+              <div class="fd-card !p-0 overflow-hidden">
+                <div class="px-5 py-3 border-b border-slate-800"><div data-fn="cmpTitle" class="font-medium">Monat gegenüber Durchschnitt</div><p data-fn="cmpNote" class="text-xs text-slate-400 mt-0.5"></p></div>
+                <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2 font-medium">Kategorie</th><th class="px-3 py-2 text-right font-medium">Monat</th><th class="px-3 py-2 text-right font-medium">Ø davor</th><th class="px-4 py-2 text-right font-medium">Diff</th></tr></thead><tbody data-fn="cmpRows"></tbody></table></div>
+              </div>
+              <div class="fd-card !p-0 overflow-hidden">
+                <div class="px-5 py-3 border-b border-slate-800 font-medium">Entwicklung pro Jahr</div>
+                <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2 font-medium">Jahr</th><th class="px-3 py-2 text-right font-medium">Einnahmen</th><th class="px-3 py-2 text-right font-medium">Ausgaben</th><th class="px-3 py-2 text-right font-medium">Netto</th></tr></thead><tbody data-fn="yearRows"></tbody></table></div>
+              </div>
+            </div>
+            <div class="fd-card !p-0 overflow-hidden">
+              <div class="flex flex-wrap items-end justify-between gap-3 px-5 py-4 border-b border-slate-800">
+                <div><div class="font-medium">Abos & wiederkehrende Zahlungen</div><p class="text-xs text-slate-400 mt-0.5">Mindestens 3x im gleichen Rhythmus oder Kategorie «Abos».</p></div>
+                <div class="text-right"><div class="fd-lbl">Pro Monat</div><div data-fn="aboTotal" class="fd-val !mt-0">–</div></div>
+              </div>
+              <div class="px-5 py-2 border-b border-slate-800 text-sm">
+                <select data-fn="aboMode" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100">
+                  <option value="all">Alle wiederkehrenden Zahlungen</option>
+                  <option value="abos">Nur Kategorie «Abos»</option>
+                </select>
+              </div>
+              <div class="overflow-x-auto"><table class="w-full text-sm min-w-[540px]"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2 font-medium">Zahlung</th><th class="px-3 py-2 font-medium">Kategorie</th><th class="px-3 py-2 font-medium">Rhythmus</th><th class="px-3 py-2 text-right font-medium">Betrag</th><th class="px-4 py-2 text-right font-medium">Pro Monat</th></tr></thead><tbody data-fn="aboRows"></tbody></table></div>
+            </div>
+            <div class="fd-card space-y-3" data-fn="catCard">
+              <div><div class="fd-lbl mb-1">Ausgaben einer Kategorie ansehen</div><select data-fn="catFilter" class="w-full sm:w-80 border border-slate-700 rounded-md px-3 py-2 bg-slate-900 text-slate-100"></select></div>
+              <div class="grid grid-cols-2 gap-4">
+                <div><div class="fd-lbl">Ausgaben im Zeitraum</div><div data-fn="catTotal" class="fd-val">CHF 0.00</div></div>
+                <div><div class="fd-lbl">Buchungen</div><div data-fn="catCount" class="fd-val">0</div></div>
+              </div>
+              <div class="max-h-80 overflow-y-auto border-t border-slate-800 pt-2">
+                <table class="w-full text-sm"><tbody data-fn="catList"></tbody></table>
+              </div>
+            </div>
+          </section>
+
+          <section data-fn="p-budget" class="hidden space-y-5">
+            <div class="fd-card space-y-2">
+              <div class="text-lg font-semibold">Budgetübersicht</div>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                <div><div class="fd-lbl">Jahresbudget</div><div data-fn="budgetTotal" class="fd-val">CHF 0.00</div></div>
+                <div><div class="fd-lbl">Budget im Zeitraum</div><div data-fn="budgetPeriod" class="fd-val">CHF 0.00</div></div>
+                <div><div class="fd-lbl">Ausgegeben</div><div data-fn="budgetSpent" class="fd-val">CHF 0.00</div></div>
+                <div><div class="fd-lbl">Verbrauch</div><div data-fn="budgetUsage" class="fd-val">–</div></div>
+              </div>
+            </div>
+            <div class="fd-card"><div class="fd-lbl mb-2">Budgetverbrauch nach Kategorie</div><div class="relative h-80"><canvas data-fn="cBudget"></canvas></div></div>
+            <div class="grid lg:grid-cols-2 gap-4">
+              <div class="fd-card !p-0 overflow-hidden"><div class="px-5 py-3 border-b border-slate-800 font-medium">Fixkosten</div><div class="overflow-x-auto"><table class="w-full text-sm min-w-[540px]"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2">Kategorie</th><th class="px-3 py-2 text-right">Ausgaben</th><th class="px-3 py-2 text-right">Jahresbudget</th><th class="px-4 py-2 text-right">% Zeitraum</th></tr></thead><tbody data-fn="fixedBudgetRows"></tbody></table></div></div>
+              <div class="fd-card !p-0 overflow-hidden"><div class="px-5 py-3 border-b border-slate-800 font-medium">Laufende Kosten</div><div class="overflow-x-auto"><table class="w-full text-sm min-w-[540px]"><thead class="bg-slate-900/60 text-left text-xs text-slate-400"><tr><th class="px-4 py-2">Kategorie</th><th class="px-3 py-2 text-right">Ausgaben</th><th class="px-3 py-2 text-right">Jahresbudget</th><th class="px-4 py-2 text-right">% Zeitraum</th></tr></thead><tbody data-fn="runningBudgetRows"></tbody></table></div></div>
+            </div>
+          </section>
+
+          <section data-fn="p-set" class="hidden space-y-5">
+            <div class="fd-card space-y-3">
+              <div class="fd-lbl">Groq API (optional für KI-Kategorisierung)</div>
+              <div class="grid sm:grid-cols-2 gap-3 text-sm">
+                <label>API-Key<input data-fn="key" type="password" autocomplete="off" placeholder="gsk_…" class="fd-inp"></label>
+                <label>Modell<input data-fn="model" class="fd-inp"></label>
+              </div>
+              <div class="flex flex-wrap gap-2 pt-2">
+                <button data-fn="saveCfg" type="button" class="fd-btn-p">Speichern</button>
+                <button data-fn="reclass" type="button" class="fd-btn">Offene mit KI kategorisieren</button>
+              </div>
+            </div>
+            <div class="fd-card space-y-3">
+              <div class="fd-lbl">Daten & Sync</div>
+              <p data-fn="stats" class="text-sm text-slate-400"></p>
+              <div class="flex flex-wrap gap-2">
+                <button data-fn="exp" type="button" class="fd-btn">Export (JSON)</button>
+                <label class="fd-btn cursor-pointer">Import (JSON)<input data-fn="imp" type="file" accept=".json" class="hidden"></label>
+                <button data-fn="clrAll" type="button" class="fd-btn !text-red-400">Alle Finanzdaten löschen</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      `;
+
+      const q$ = s => hostEl.querySelector(`[data-fn="${s}"]`);
+      const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const chf = n => (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const fmt = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const dshow = s => s.split("-").reverse().join(".");
+
+      let tx = readLocal("fd_tx", []);
+      let rules = readLocal("fd_rules", {});
+      let cfg = Object.assign({ key: "", model: "llama-3.1-8b-instant", per: "m", from: "", to: "", budgets: {}, showTransfers: false, acc: "all", aboMode: "all", deleted: [], dupDays: 3, accounts: [{ id: "a0", name: "Hauptkonto", iban: "" }] }, readLocal("fd_cfg", {}));
+      let fntab = "uebersicht", c1, c2, c4, cBudget, searchQ = "", fcat = "", selectedExpenseCategory = EXP[0], selectedBudgetCategory = "Lebensmittel";
+
+      function saveMoney() {
+        Store.set("fd_tx", tx);
+        Store.set("fd_rules", rules);
+        Store.set("fd_cfg", cfg);
+      }
+
+      function showFnMsg(t, type) {
+        const m = q$("msg");
+        m.textContent = t;
+        m.className = "text-sm rounded-lg px-4 py-2 " + (type === "err" ? "bg-red-950/60 text-red-300" : type === "ok" ? "bg-teal-950/60 text-teal-300" : "bg-slate-800 text-slate-300");
+      }
+
+      function splitCsv(l) { const o = []; let c = "", q = false; for (const ch of l) { if (ch == '"') q = !q; else if (ch == ";" && !q) { o.push(c); c = "" } else c += ch } o.push(c); return o.map(s => s.trim()) }
+      function decode(buf) { try { return new TextDecoder("utf-8", { fatal: true }).decode(buf) } catch { return new TextDecoder("windows-1252").decode(buf) } }
+      function num(s) { if (s == null) return null; s = s.replace(/['’\s]/g, "").replace(",", "."); if (s === "") return null; const n = parseFloat(s); return isNaN(n) ? null : n }
+      function isoDate(s) { let m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s); if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? m[0] : null }
+      function parseCsv(text) {
+        const L = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+        const hi = L.findIndex(l => { const c = splitCsv(l).map(s => s.toLowerCase()); return c.length > 3 && c[0].includes("datum") && c.some(x => x.includes("avisierungstext")) });
+        if (hi < 0) throw new Error("Kopfzeile mit «Datum» und «Avisierungstext» nicht gefunden.");
+        const H = splitCsv(L[hi]).map(s => s.toLowerCase()), ix = n => H.findIndex(h => h.includes(n));
+        const iT = ix("avisierungstext"), iG = ix("gutschrift"), iL = ix("lastschrift"), iS = ix("saldo"), iC = ix("kategorie"), out = [];
+        for (let r = hi + 1; r < L.length; r++) {
+          const c = splitCsv(L[r]); if (c.length <= iT) continue;
+          const d = isoDate(c[0]); if (!d) continue;
+          const g = iG >= 0 ? num(c[iG]) : null, l = iL >= 0 ? num(c[iL]) : null;
+          if (g == null && l == null) continue;
+          const a = (g || 0) - Math.abs(l || 0), s = iS >= 0 ? num(c[iS]) : null;
+          out.push({ id: [d, c[iT], a, s].join("|"), d, t: c[iT], a, s, pf: iC >= 0 ? c[iC] : "", o: r - hi, cat: "", src: "", acc: cfg.accounts[0].id });
+        }
+        return out;
+      }
+
+      function rkey(t, a) {
+        const normalized = String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\d{1,2}\.\d{1,2}\.\d{2,4}/g, " ").replace(/\b(?:karte|card)\s*\d{2,}/gi, " ").replace(/[^a-z0-9äöü\s]/g, " ").replace(/\s+/g, " ").trim();
+        return "v2:" + (a < 0 ? "out:" : "in:") + (normalized || "ohne-text");
+      }
+
+      function applyRules(list) {
+        let n = 0;
+        for (const t of list) {
+          if (t.cat) continue;
+          const exact = rules[rkey(t.t, t.a)];
+          if (exact) { t.cat = exact; t.src = "Regel"; n++; continue; }
+        }
+        return n;
+      }
+
+      async function classify(list) {
+        if (!cfg.key) return { done: 0, err: "Kein Groq-API-Key hinterlegt." };
+        let done = 0;
+        const groups = {}; list.forEach(t => (groups[rkey(t.t, t.a)] ??= []).push(t));
+        const reps = Object.values(groups).map(g => g[0]);
+        for (let i = 0; i < reps.length; i += 3) {
+          const chunk = reps.slice(i, i + 3);
+          const items = chunk.map((t, j) => ({ id: j, text: String(t.t || "").slice(0, 500), typ: t.a < 0 ? "Ausgabe" : "Einnahme" }));
+          const prompt = `Ordne jede Schweizer Bankbuchung einer Kategorie zu. Einnahmen: ${INC.join(", ")}. Ausgaben: ${EXP.join(", ")}. Buchungen: ${JSON.stringify(items)}. Antworte nur als JSON: {"results":[{"id":0,"category":"Lebensmittel"}]}.`;
+          try {
+            const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify({ model: cfg.model || "llama-3.1-8b-instant", temperature: 0, messages: [{ role: "user", content: prompt }] }) });
+            if (!r.ok) throw new Error("Groq " + r.status);
+            const content = (await r.json()).choices?.[0]?.message?.content || "";
+            const a = content.indexOf("{"), b = content.lastIndexOf("}");
+            const parsed = JSON.parse(content.slice(a, b + 1));
+            for (const res of parsed.results || []) {
+              const t = chunk[res.id]; if (!t) continue;
+              const allowed = t.a < 0 ? EXP : INC;
+              if (!allowed.includes(res.category)) continue;
+              const k = rkey(t.t, t.a);
+              (groups[k] || [t]).forEach(x => { x.cat = res.category; x.src = "KI"; done++; });
+              rules[k] = res.category;
+            }
+          } catch (e) { return { done, err: e.message }; }
+        }
+        return { done };
+      }
+
+      async function importFiles(files) {
+        let neu = 0, dup = 0;
+        const added = [], ids = new Set(tx.map(t => t.id));
+        for (const f of files) {
+          try {
+            const rows = parseCsv(decode(await f.arrayBuffer()));
+            for (const r of rows) {
+              if (ids.has(r.id)) { dup++; continue; }
+              ids.add(r.id); tx.push(r); added.push(r); neu++;
+            }
+          } catch (e) { showFnMsg(f.name + ": " + e.message, "err"); return; }
+        }
+        const n = applyRules(added);
+        saveMoney(); renderFn();
+        showFnMsg(`${neu} neu, ${dup} Dubletten übersprungen, ${n} per Regel zugeordnet.`, "ok");
+      }
+
+      function range() {
+        const p = cfg.per, n = new Date(), y = n.getFullYear(), m = n.getMonth();
+        if (p === "m") return [fmt(new Date(y, m, 1)), fmt(new Date(y, m + 1, 0))];
+        if (p === "lm") return [fmt(new Date(y, m - 1, 1)), fmt(new Date(y, m, 0))];
+        if (p === "3m") return [fmt(new Date(y, m - 2, 1)), fmt(new Date(y, m + 1, 0))];
+        if (p === "y") return [`${y}-01-01`, `${y}-12-31`];
+        if (p === "c") return [cfg.from || "0000", cfg.to || "9999"];
+        return ["0000", "9999"];
+      }
+
+      const inRange = l => { const [a, b] = range(); return l.filter(t => t.d >= a && t.d <= b); };
+      const visible = l => cfg.showTransfers ? l : l.filter(t => t.cat !== "Geldtransfer");
+      const newest = (x, y) => y.d.localeCompare(x.d) || (x.o || 0) - (y.o || 0);
+
+      function getSummary() {
+        const f = inRange(tx).sort(newest), fa = visible(f);
+        const withSaldo = tx.filter(t => t.s != null).sort(newest);
+        const bal = withSaldo.length ? { s: withSaldo[0].s, d: withSaldo[0].d } : null;
+        const inc = fa.reduce((s, t) => s + (t.a > 0 ? t.a : 0), 0);
+        const exp = fa.reduce((s, t) => s + (t.a < 0 ? -t.a : 0), 0);
+        return { bal, inc, exp, net: inc - exp, f, fa };
+      }
+
+      function renderFn() {
+        const { bal, inc, exp, net, f, fa } = getSummary();
+        q$("k1").textContent = bal ? "CHF " + chf(bal.s) : "–";
+        q$("k1d").textContent = bal ? "Stand " + dshow(bal.d) : "";
+        q$("k2").textContent = "CHF " + chf(inc);
+        q$("k3").textContent = "CHF " + chf(exp);
+        const k4 = q$("k4");
+        k4.textContent = (net > 0 ? "+ " : "") + "CHF " + chf(net);
+        k4.className = "fd-val " + (net > 0 ? "text-emerald-400" : net < 0 ? "text-rose-400" : "");
+
+        q$("tt").textContent = "Geldtransfers: " + (cfg.showTransfers ? "an" : "aus");
+
+        const by = {};
+        fa.filter(t => t.a < 0).forEach(t => { const c = t.cat || "Ohne Kategorie"; by[c] = (by[c] || 0) - t.a; });
+        const e = Object.entries(by).sort((a, b) => b[1] - a[1]);
+        c1?.destroy();
+        c1 = new Chart(q$("c1"), {
+          type: "doughnut",
+          data: { labels: e.map(x => x[0]), datasets: [{ data: e.map(x => +x[1].toFixed(2)), backgroundColor: e.map((_, i) => COL[i % COL.length]), borderWidth: 1, borderColor: "#1e293b" }] },
+          options: { maintainAspectRatio: false, cutout: "60%", plugins: { legend: { position: "right", labels: { boxWidth: 10, color: "#cbd5e1" } } } }
+        });
+
+        const B = {};
+        fa.forEach(t => { const k = t.d.slice(0, 7); (B[k] ??= { i: 0, e: 0 }); if (t.a > 0) B[k].i += t.a; else B[k].e -= t.a; });
+        const ks = Object.keys(B).sort();
+        c2?.destroy();
+        c2 = new Chart(q$("c2"), {
+          type: "bar",
+          data: {
+            labels: ks.map(k => k.slice(5) + "." + k.slice(0, 4)),
+            datasets: [
+              { label: "Einnahmen", data: ks.map(k => +B[k].i.toFixed(2)), backgroundColor: "#0f766e", borderRadius: 3 },
+              { label: "Ausgaben", data: ks.map(k => +B[k].e.toFixed(2)), backgroundColor: "#c2603a", borderRadius: 3 }
+            ]
+          },
+          options: { maintainAspectRatio: false, scales: { x: { ticks: { color: "#94a3b8" } }, y: { beginAtZero: true, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } } }, plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1" } } } }
+        });
+
+        const qq = searchQ.trim().toLowerCase();
+        const g = f.filter(t => (!qq || t.t.toLowerCase().includes(qq)) && (!fcat || (fcat === "__none" ? !t.cat : t.cat === fcat)));
+        q$("cnt").textContent = `(${g.length})`;
+        q$("list").innerHTML = g.slice(0, 400).map(t => {
+          const cats = t.a < 0 ? EXP : INC;
+          return `<tr class="border-t border-slate-800">
+            <td class="px-5 py-2 whitespace-nowrap text-slate-400">${dshow(t.d)}</td>
+            <td class="py-2 pr-3 max-w-md truncate" title="${esc(t.t)}">${esc(t.t)}</td>
+            <td class="py-2 text-right whitespace-nowrap tabular-nums ${t.a < 0 ? "text-rose-400" : "text-emerald-400"}">${chf(t.a)}</td>
+            <td class="py-2 pl-4"><select data-txid="${esc(t.id)}" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100"><option value="">Ohne Kategorie</option>${cats.map(c => `<option${c === t.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></td>
+            <td class="py-2 text-xs text-slate-500">${esc(t.src || "")}</td>
+            <td class="py-2 pr-5"></td>
+          </tr>`;
+        }).join("") || `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Keine Buchungen vorhanden.</td></tr>`;
+
+        q$("stats").textContent = `${tx.length} Buchungen · ${Object.keys(rules).length} Regeln`;
+        if (activeTab === "start") renderStart();
+      }
+
+      // Events binden
+      hostEl.querySelectorAll("[data-fntab]").forEach(btn => {
+        btn.onclick = () => {
+          fntab = btn.dataset.fntab;
+          ["uebersicht", "stat", "budget", "set"].forEach(id => q$("p-" + id).classList.toggle("hidden", id !== fntab));
+          hostEl.querySelectorAll("[data-fntab]").forEach(b => {
+            const active = b.dataset.fntab === fntab;
+            b.className = "px-3 py-1.5 text-sm rounded-lg " + (active ? "bg-teal-700 text-white" : "text-slate-400 hover:bg-slate-800");
+          });
+        };
+      });
+
+      const allCats = [...new Set([...EXP, ...INC])];
+      q$("fc").innerHTML = '<option value="">Alle Kategorien</option><option value="__none">Ohne Kategorie</option>' + allCats.map(c => `<option>${esc(c)}</option>`).join("");
+      q$("fc").onchange = e => { fcat = e.target.value; renderFn(); };
+      q$("q").addEventListener("input", e => { searchQ = e.target.value; renderFn(); });
+      q$("tt").onclick = () => { cfg.showTransfers = !cfg.showTransfers; saveMoney(); renderFn(); };
+      q$("per").value = cfg.per;
+      q$("per").onchange = e => { cfg.per = e.target.value; q$("custom").classList.toggle("hidden", cfg.per !== "c"); q$("custom").classList.toggle("flex", cfg.per === "c"); saveMoney(); renderFn(); };
+      q$("file").onchange = e => { importFiles([...e.target.files]); e.target.value = ""; };
+      q$("list").addEventListener("change", e => {
+        if (!e.target.matches("select[data-txid]")) return;
+        const t = tx.find(x => x.id === e.target.dataset.txid); if (!t) return;
+        const cat = e.target.value; t.cat = cat; t.src = "manuell";
+        rules[rkey(t.t, t.a)] = cat;
+        if (q$("all").checked) tx.forEach(x => { if (x !== t && x.src !== "manuell" && rkey(x.t, x.a) === rkey(t.t, t.a)) { x.cat = cat; x.src = cat ? "Regel" : ""; } });
+        saveMoney(); renderFn();
+      });
+
+      q$("key").value = cfg.key || "";
+      q$("model").value = cfg.model || "llama-3.1-8b-instant";
+      q$("saveCfg").onclick = () => { cfg.key = q$("key").value.trim(); cfg.model = q$("model").value.trim() || "llama-3.1-8b-instant"; saveMoney(); showFnMsg("Gespeichert.", "ok"); };
+      q$("reclass").onclick = async () => {
+        const open = tx.filter(t => !t.cat);
+        const r = await classify(open);
+        saveMoney(); renderFn();
+        showFnMsg(r.err ? "Fehler: " + r.err : `${r.done} Buchungen kategorisiert.`, r.err ? "err" : "ok");
+      };
+      q$("exp").onclick = () => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify({ tx, rules, cfg }, null, 2)], { type: "application/json" }));
+        a.download = "finanzdaten-" + fmt(new Date()) + ".json";
+        a.click();
+      };
+      q$("imp").onchange = async e => {
+        try {
+          const d = JSON.parse(await e.target.files[0].text());
+          if (!Array.isArray(d.tx)) throw new Error("Ungültiges JSON.");
+          const ids = new Set(tx.map(x => x.id));
+          let added = 0;
+          d.tx.forEach(t => { if (!ids.has(t.id)) { tx.push(t); added++; } });
+          Object.assign(rules, d.rules || {});
+          if (d.cfg?.budgets) Object.assign(cfg.budgets, d.cfg.budgets);
+          saveMoney(); renderFn();
+          showFnMsg(`${added} neue Buchungen importiert.`, "ok");
+        } catch (err) { showFnMsg("Import fehlgeschlagen: " + err.message, "err"); }
+        e.target.value = "";
+      };
+      q$("clrAll").onclick = () => {
+        if (confirm("Alle Finanzdaten wirklich löschen?")) { tx = []; rules = {}; saveMoney(); renderFn(); showFnMsg("Gelöscht.", "ok"); }
+      };
+
+      renderFn();
+      return { render: renderFn, getSummary };
+    }
 
     function renderNav() {
       const topNav = document.getElementById("top-nav");
@@ -161,12 +582,34 @@
       `).join("");
     }
 
-    function placeholderCard(title, hint) {
+    function placeholderCard(title, hint, actionTab = null) {
       return `
-        <div class="rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-6 space-y-2">
+        <div class="rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-6 space-y-2 ${actionTab ? "cursor-pointer hover:border-teal-600/60" : ""}" ${actionTab ? `onclick="switchTab('${actionTab}')"` : ""}>
           <h2 class="text-base font-semibold text-teal-300">${title}</h2>
           <p class="text-sm text-slate-400">${hint}</p>
         </div>
+      `;
+    }
+
+    function renderStart() {
+      const app = document.getElementById("app");
+      if (activeTab !== "start") return;
+      const sum = moneyModule ? moneyModule.getSummary() : null;
+      const moneyText = sum && sum.bal
+        ? `CHF ${sum.bal.s.toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Stand ${sum.bal.d.split("-").reverse().join(".")})`
+        : "Noch keine Kontodaten – im Geld-Tab CSV oder JSON laden.";
+
+      app.innerHTML = `
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          ${placeholderCard("Garmin / Körper", "Platz für Schlaf, HRV, Ruhepuls & Schritte.", "body")}
+          ${placeholderCard("Kalender", "Platz für heutige Termine & Google Cal Sync.", "calendar")}
+          ${placeholderCard("Noten", "Platz für aktuellen Schnitt & nächste Prüfung.", "grades")}
+          <div onclick="switchTab('money')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-1.5 hover:border-teal-600/60">
+            <h2 class="text-sm font-medium text-teal-300">Finanzen</h2>
+            <p class="text-lg font-semibold tabular-nums text-slate-100">${moneyText}</p>
+          </div>
+        </div>
+        ${placeholderCard("Tages-Check-in & Fokus", "Platz für deinen schnellen Stimmungs-/Energie-Check-in (1–5).")}
       `;
     }
 
@@ -175,40 +618,18 @@
       const sbConfig = readLocal("supabase_config", { url: "", anonKey: "" });
 
       if (activeTab === "start") {
-        app.innerHTML = `
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-            ${placeholderCard("Garmin / Körper", "Platz für Schlaf, HRV, Ruhepuls & Schritte.")}
-            ${placeholderCard("Kalender", "Platz für heutige Termine & Google Cal Sync.")}
-            ${placeholderCard("Noten", "Platz für aktuellen Schnitt & nächste Prüfung.")}
-            ${placeholderCard("Finanzen", "Platz für Kontostand & Monatsübersicht.")}
-          </div>
-          ${placeholderCard("Tages-Check-in & Fokus", "Platz für deinen schnellen Stimmungs-/Energie-Check-in (1–5).")}
-        `;
-      } else if (activeTab === "calendar") {
-        app.innerHTML = placeholderCard(
-          "Kalender & Google Calendar Sync",
-          "Modul-Platzhalter: Termine anzeigen, Ereignisse anlegen oder per Google Calendar / Python-Sync in Supabase spiegeln."
-        );
-      } else if (activeTab === "body") {
-        app.innerHTML = placeholderCard(
-          "Körper & Garmin",
-          "Modul-Platzhalter: Daten aus deinem Python-garminconnect-Skript visualisieren."
-        );
-      } else if (activeTab === "grades") {
-        app.innerHTML = placeholderCard(
-          "Noten",
-          "Modul-Platzhalter: Fächer, Gewichtungen, Notenschnitt und Zielnoten-Rechner."
-        );
+        renderStart();
       } else if (activeTab === "money") {
-        app.innerHTML = placeholderCard(
-          "Finanz-Dashboard",
-          "Modul-Platzhalter: Hier fügst du später dein bestehendes Finanz-Dashboard ein."
-        );
+        app.innerHTML = `<div id="money-host"></div>`;
+        moneyModule = createMoneyModule(document.getElementById("money-host"));
+      } else if (activeTab === "calendar") {
+        app.innerHTML = placeholderCard("Kalender & Google Calendar Sync", "Modul-Platzhalter: Termine anzeigen & mit Google Calendar synchronisieren.");
+      } else if (activeTab === "body") {
+        app.innerHTML = placeholderCard("Körper & Garmin", "Modul-Platzhalter: Daten aus deinem Python-garminconnect-Skript.");
+      } else if (activeTab === "grades") {
+        app.innerHTML = placeholderCard("Noten", "Modul-Platzhalter: Fächer, Gewichtungen & Zielnoten-Rechner.");
       } else if (activeTab === "insights") {
-        app.innerHTML = placeholderCard(
-          "Insights & Korrelationen",
-          "Modul-Platzhalter: Vergleiche zwischen Schlaf/Stress, Stimmung, Noten, Terminen und Ausgaben."
-        );
+        app.innerHTML = placeholderCard("Insights & Korrelationen", "Modul-Platzhalter: Zusammenhänge über alle Lebensbereiche.");
       } else if (activeTab === "more") {
         app.innerHTML = `
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
@@ -225,8 +646,7 @@
                   <input id="sb-key" type="password" value="${sbConfig.anonKey || ""}" placeholder="eyJ..."
                     class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
                 </div>
-                <button onclick="saveSupabaseConfig()"
-                  class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 font-medium text-white">
+                <button onclick="saveSupabaseConfig()" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 font-medium text-white">
                   Verbindung speichern
                 </button>
               </div>
@@ -238,33 +658,23 @@
                 <div class="space-y-3 text-sm">
                   <p class="text-teal-300">Eingeloggt als <strong>${currentUser.email}</strong></p>
                   <div class="flex flex-wrap gap-2">
-                    <button onclick="pushNow()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100">
-                      Lokal -> Cloud laden
-                    </button>
-                    <button onclick="logoutUser()" class="px-3.5 py-2 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-800/60">
-                      Ausloggen
-                    </button>
+                    <button onclick="pushNow()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100">Lokal -> Cloud laden</button>
+                    <button onclick="logoutUser()" class="px-3.5 py-2 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-800/60">Ausloggen</button>
                   </div>
                 </div>
               ` : `
                 <div class="space-y-3 text-sm">
                   <div>
                     <label class="block text-slate-400 mb-1">E-Mail</label>
-                    <input id="auth-email" type="email" placeholder="du@beispiel.ch"
-                      class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
+                    <input id="auth-email" type="email" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
                   </div>
                   <div>
                     <label class="block text-slate-400 mb-1">Passwort</label>
-                    <input id="auth-password" type="password" placeholder="Mind. 6 Zeichen"
-                      class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
+                    <input id="auth-password" type="password" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
                   </div>
                   <div class="flex flex-wrap gap-2 pt-1">
-                    <button onclick="loginUser()" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 font-medium text-white">
-                      Einloggen
-                    </button>
-                    <button onclick="signupUser()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100">
-                      Registrieren
-                    </button>
+                    <button onclick="loginUser()" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 font-medium text-white">Einloggen</button>
+                    <button onclick="signupUser()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100">Registrieren</button>
                   </div>
                 </div>
               `}
@@ -285,43 +695,27 @@
     }
 
     async function loginUser() {
-      if (!sbClient) {
-        authMessage = "Bitte zuerst Project URL und Key speichern.";
-        renderView();
-        return;
-      }
+      if (!sbClient) { authMessage = "Bitte zuerst URL und Key speichern."; renderView(); return; }
       const email = document.getElementById("auth-email").value.trim();
       const password = document.getElementById("auth-password").value;
       const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
-      if (error) {
-        authMessage = "Login fehlgeschlagen: " + error.message;
-      } else {
-        currentUser = data.user;
-        authMessage = "Erfolgreich eingeloggt.";
-        updateStatusBadge();
-      }
+      authMessage = error ? "Login fehlgeschlagen: " + error.message : "Erfolgreich eingeloggt.";
+      if (!error) currentUser = data.user;
+      updateStatusBadge();
       renderView();
     }
 
     async function signupUser() {
-      if (!sbClient) {
-        authMessage = "Bitte zuerst Project URL und Key speichern.";
-        renderView();
-        return;
-      }
+      if (!sbClient) { authMessage = "Bitte zuerst URL und Key speichern."; renderView(); return; }
       const email = document.getElementById("auth-email").value.trim();
       const password = document.getElementById("auth-password").value;
       const { error } = await sbClient.auth.signUp({ email, password });
-      authMessage = error
-        ? "Registrierung fehlgeschlagen: " + error.message
-        : "Account angelegt. Falls nötig, kurz die E-Mail bestätigen und dann einloggen.";
+      authMessage = error ? "Registrierung fehlgeschlagen: " + error.message : "Account angelegt. Danach einloggen.";
       renderView();
     }
 
     async function logoutUser() {
-      if (sbClient) {
-        await sbClient.auth.signOut();
-      }
+      if (sbClient) await sbClient.auth.signOut();
       currentUser = null;
       authMessage = "Ausgeloggt.";
       updateStatusBadge();
