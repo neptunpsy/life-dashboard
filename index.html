@@ -1,217 +1,356 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" class="dark">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0d9488">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg">
-<link rel="apple-touch-icon" href="icon.svg">
-<title>Life Dashboard</title>
-<script src="https://cdn.tailwindcss.com/3.4.17"></script>
-<script>tailwind.config={darkMode:'class'}</script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<style>
-body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:env(safe-area-inset-bottom)}
-.card{background:#fff;border:1px solid #e2e8f0;border-radius:.75rem;padding:1rem}
-.dark .card{background:#1e293b;border-color:#334155}
-.lbl{font-size:.75rem;color:#64748b}.val{font-size:1.5rem;font-weight:600}
-.btn{border:1px solid #cbd5e1;border-radius:.5rem;padding:.4rem .8rem;font-size:.875rem}
-.dark .btn{border-color:#475569}
-.tab-on{color:#0d9488;font-weight:600}
-.slot{border:2px dashed #cbd5e1;border-radius:.75rem;padding:1.5rem;text-align:center;font-size:.85rem;color:#94a3b8}
-.dark .slot{border-color:#475569}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <title>Life Dashboard — Gerüst</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-<div class="max-w-6xl mx-auto px-4 pb-24 md:pb-10">
-
-<header class="flex items-center justify-between pt-5 pb-3 border-b border-slate-200 dark:border-slate-800">
-  <h1 class="text-xl font-semibold">Life Dashboard</h1>
-  <nav class="hidden md:flex items-center gap-1" id="topnav"></nav>
-  <div class="flex items-center gap-2">
-    <span id="syncState" class="text-xs text-slate-400">lokal</span>
-    <button id="dark" class="btn" title="Dark Mode">🌙</button>
-  </div>
-</header>
-
-<main>
-<!-- ================= START ================= -->
-<section id="p-start" class="pg mt-5 space-y-5">
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-    <div class="card"><div class="lbl">Schlaf</div><div id="s-sleep" class="val">–</div></div>
-    <div class="card"><div class="lbl">Ruhepuls</div><div id="s-rhr" class="val">–</div></div>
-    <div class="card"><div class="lbl">Notenschnitt</div><div id="s-gpa" class="val">–</div></div>
-    <div class="card"><div class="lbl">Kontostand</div><div id="s-bal" class="val">–</div></div>
-  </div>
-  <div class="card">
-    <div class="lbl mb-2">Wie fühlst du dich heute?</div>
-    <div id="mood" class="flex gap-2"></div>
-  </div>
-  <!-- SLOT: weitere Startseiten-Kacheln (Streaks, Termine, ...) -->
-  <div class="slot">Platz für weitere Start-Kacheln</div>
-</section>
-
-<!-- ================= KÖRPER ================= -->
-<section id="p-body" class="pg hidden mt-5 space-y-5">
-  <label class="slot block cursor-pointer">
-    Garmin-JSON importieren (Ausgabe deines Python-Skripts)
-    <input id="garminFile" type="file" accept=".json" class="hidden">
-  </label>
-  <div class="card"><div class="lbl mb-2">Schlaf &amp; Ruhepuls</div><canvas id="ch-body" height="120"></canvas></div>
-  <!-- SLOT: HRV, Body Battery, Schritte, Trainings -->
-  <div class="slot">Platz für HRV / Body Battery / Trainings</div>
-</section>
-
-<!-- ================= NOTEN ================= -->
-<section id="p-grades" class="pg hidden mt-5 space-y-5">
-  <div class="card">
-    <div class="lbl mb-2">Note hinzufügen</div>
-    <div class="flex flex-wrap gap-2">
-      <input id="g-sub" placeholder="Fach" class="btn bg-transparent">
-      <input id="g-val" type="number" step="0.25" min="1" max="6" placeholder="Note" class="btn bg-transparent w-24">
-      <input id="g-w" type="number" step="0.5" value="1" class="btn bg-transparent w-20" title="Gewichtung">
-      <button id="g-add" class="btn">+ Hinzufügen</button>
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-20 md:pb-8">
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="w-3 h-3 rounded-full bg-teal-400"></span>
+        <h1 class="font-semibold tracking-tight">Life Dashboard</h1>
+      </div>
+      <nav id="top-nav" class="hidden md:flex items-center gap-1 text-sm"></nav>
+      <span id="sync-status" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">
+        Lokal
+      </span>
     </div>
-  </div>
-  <div class="card"><div class="lbl mb-2">Noten</div><div id="g-list" class="text-sm space-y-1"></div></div>
-  <!-- SLOT: Zielnoten-Rechner, Verlauf pro Semester -->
-  <div class="slot">Platz für Zielnoten-Rechner &amp; Verlauf</div>
-</section>
+  </header>
 
-<!-- ================= GELD ================= -->
-<section id="p-money" class="pg hidden mt-5 space-y-5">
-  <!-- SLOT: Hier den Inhalt (HTML) aus Finances.html einfügen,
-       den JS-Code unten in <script id="mod-money"> -->
-  <div class="slot">Hier kommt dein Finanz-Dashboard rein (aus Finances.html)</div>
-</section>
+  <main id="app" class="max-w-6xl mx-auto px-4 py-6 space-y-6"></main>
 
-<!-- ================= INSIGHTS ================= -->
-<section id="p-insights" class="pg hidden mt-5 space-y-5">
-  <div class="card"><div class="lbl mb-2">Stimmung vs. Schlaf</div><canvas id="ch-ins" height="120"></canvas></div>
-  <!-- SLOT: weitere Korrelationen (Schlaf vs. Note, Stress vs. Ausgaben) -->
-  <div class="slot">Platz für weitere Korrelationen</div>
-</section>
+  <nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 border-t border-slate-800 grid grid-cols-7 text-[11px] z-20"></nav>
 
-<!-- ================= EINSTELLUNGEN ================= -->
-<section id="p-set" class="pg hidden mt-5 space-y-5">
-  <div class="card space-y-2">
-    <div class="lbl">Supabase (später)</div>
-    <input id="sb-url" placeholder="Project URL" class="btn bg-transparent w-full">
-    <input id="sb-key" placeholder="anon public key" class="btn bg-transparent w-full">
-    <p class="text-xs text-slate-400">Noch nicht aktiv: siehe Store-Block im Code.</p>
-  </div>
-  <div class="card flex gap-2">
-    <button id="exp" class="btn">Backup exportieren</button>
-    <label class="btn cursor-pointer">Backup importieren<input id="imp" type="file" accept=".json" class="hidden"></label>
-  </div>
-</section>
-</main>
-</div>
+  <script>
+    const TABS = [
+      { id: "start", label: "Start" },
+      { id: "calendar", label: "Kalender" },
+      { id: "body", label: "Körper" },
+      { id: "grades", label: "Noten" },
+      { id: "money", label: "Geld" },
+      { id: "insights", label: "Insights" },
+      { id: "more", label: "Mehr" }
+    ];
 
-<!-- Bottom-Nav (Handy) -->
-<nav id="botnav" class="md:hidden fixed bottom-0 inset-x-0 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 flex justify-around text-xs pb-[env(safe-area-inset-bottom)]"></nav>
+    let sbClient = null;
+    let currentUser = null;
+    let activeTab = "start";
+    let authMessage = "";
 
-<script>
-/* ============ STORE: einziger Ort, der Daten speichert ============
-   Jetzt: localStorage. Später: Supabase nur hier austauschen,
-   der Rest der App ruft nur Store.get / Store.set auf. */
-const Store={
-  async get(k,d=null){try{return JSON.parse(localStorage.getItem('ld_'+k))??d}catch{return d}},
-  async set(k,v){localStorage.setItem('ld_'+k,JSON.stringify(v))},
-  async all(){const o={};for(const k in localStorage)if(k.startsWith('ld_'))o[k.slice(3)]=JSON.parse(localStorage[k]);return o}
-};
+    function readLocal(key, fallback = null) {
+      const raw = localStorage.getItem("lifeos_" + key);
+      if (raw === null) return fallback;
+      try { return JSON.parse(raw); } catch { return fallback; }
+    }
 
-/* ============ ROUTER / TABS ============ */
-const TABS=[['start','Start','🏠'],['body','Körper','❤️'],['grades','Noten','🎓'],['money','Geld','💰'],['insights','Insights','📈'],['set','Mehr','⚙️']];
-const $=id=>document.getElementById(id);
-$('topnav').innerHTML=TABS.map(t=>`<button data-t="${t[0]}" class="px-3 py-2 text-sm">${t[1]}</button>`).join('');
-$('botnav').innerHTML=TABS.map(t=>`<button data-t="${t[0]}" class="flex-1 py-2"><div class="text-lg">${t[2]}</div>${t[1]}</button>`).join('');
-function show(t){
-  document.querySelectorAll('.pg').forEach(p=>p.classList.add('hidden'));
-  $('p-'+t).classList.remove('hidden');
-  document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('tab-on',b.dataset.t===t));
-  location.hash=t; (RENDER[t]||(()=>{}))();
-}
-document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>show(b.dataset.t));
+    function writeLocal(key, value) {
+      localStorage.setItem("lifeos_" + key, JSON.stringify(value));
+    }
 
-/* ============ DARK MODE ============ */
-if(localStorage.ld_dark==='1')document.documentElement.classList.add('dark');
-$('dark').onclick=()=>{const d=document.documentElement.classList.toggle('dark');localStorage.ld_dark=d?'1':'0'};
+    function updateStatusBadge() {
+      const badge = document.getElementById("sync-status");
+      if (!badge) return;
+      if (currentUser && sbClient) {
+        badge.textContent = "Cloud: " + (currentUser.email || "Verbunden");
+        badge.className = "text-xs px-2.5 py-1 rounded-full bg-teal-950 text-teal-300 border border-teal-700/60";
+      } else if (sbClient) {
+        badge.textContent = "Supabase bereit (nicht eingeloggt)";
+        badge.className = "text-xs px-2.5 py-1 rounded-full bg-slate-800 text-amber-300";
+      } else {
+        badge.textContent = "Lokal";
+        badge.className = "text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300";
+      }
+    }
 
-/* ============ DATEN-FORMATE ============
-   garmin: [{date:'2026-12-14', sleep_h:7.2, rhr:52, hrv:61, steps:9300}, ...]
-   mood:   {'2026-12-14':4, ...}
-   grades: [{subject:'Mathe', value:5.5, weight:1}, ...] */
-const today=()=>new Date().toISOString().slice(0,10);
-let charts={};
-function chart(id,cfg){charts[id]?.destroy();charts[id]=new Chart($(id),cfg)}
+    async function initSupabase() {
+      const cfg = readLocal("supabase_config", { url: "", anonKey: "" });
+      if (!cfg.url || !cfg.anonKey || !window.supabase) {
+        sbClient = null;
+        currentUser = null;
+        updateStatusBadge();
+        return;
+      }
 
-/* ============ MODUL: START ============ */
-async function renderStart(){
-  const g=await Store.get('garmin',[]),gr=await Store.get('grades',[]),mood=await Store.get('mood',{});
-  const last=g[g.length-1];
-  $('s-sleep').textContent=last?.sleep_h?last.sleep_h+' h':'–';
-  $('s-rhr').textContent=last?.rhr?last.rhr+' bpm':'–';
-  $('s-gpa').textContent=gr.length?gpa(gr).toFixed(2):'–';
-  $('mood').innerHTML=[1,2,3,4,5].map(n=>`<button data-m="${n}" class="btn text-lg ${mood[today()]===n?'bg-teal-600 text-white':''}">${['😞','😕','😐','🙂','😄'][n-1]}</button>`).join('');
-  $('mood').querySelectorAll('button').forEach(b=>b.onclick=async()=>{mood[today()]=+b.dataset.m;await Store.set('mood',mood);renderStart()});
-  // $('s-bal') -> vom Geld-Modul befüllen
-}
+      sbClient = window.supabase.createClient(cfg.url, cfg.anonKey);
+      const { data } = await sbClient.auth.getSession();
+      currentUser = data?.session?.user || null;
 
-/* ============ MODUL: KÖRPER ============ */
-$('garminFile').onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
-  try{await Store.set('garmin',JSON.parse(await f.text()));renderBody()}catch{alert('Ungültiges JSON')}
-};
-async function renderBody(){
-  const g=await Store.get('garmin',[]);if(!g.length)return;
-  chart('ch-body',{type:'line',data:{labels:g.map(x=>x.date.slice(5)),datasets:[
-    {label:'Schlaf (h)',data:g.map(x=>x.sleep_h),borderColor:'#0d9488',yAxisID:'y'},
-    {label:'Ruhepuls',data:g.map(x=>x.rhr),borderColor:'#f43f5e',yAxisID:'y1'}]},
-    options:{scales:{y:{position:'left'},y1:{position:'right',grid:{drawOnChartArea:false}}}}});
-}
+      sbClient.auth.onAuthStateChange((_event, session) => {
+        currentUser = session?.user || null;
+        updateStatusBadge();
+        if (activeTab === "more") renderView();
+      });
 
-/* ============ MODUL: NOTEN ============ */
-const gpa=a=>a.reduce((s,x)=>s+x.value*x.weight,0)/a.reduce((s,x)=>s+x.weight,0);
-$('g-add').onclick=async()=>{
-  const subject=$('g-sub').value.trim(),value=+$('g-val').value,weight=+$('g-w').value||1;
-  if(!subject||!value)return;
-  const gr=await Store.get('grades',[]);gr.push({subject,value,weight,date:today()});
-  await Store.set('grades',gr);$('g-sub').value=$('g-val').value='';renderGrades();
-};
-async function renderGrades(){
-  const gr=await Store.get('grades',[]);
-  $('g-list').innerHTML=gr.map(x=>`<div class="flex justify-between"><span>${x.subject}</span><span>${x.value} <span class="text-slate-400">×${x.weight}</span></span></div>`).join('')||'<span class="text-slate-400">Noch keine Noten</span>';
-}
+      updateStatusBadge();
+    }
 
-/* ============ MODUL: GELD ============
-   Code aus Finances.html hier einfügen (Speicher-Keys auf Store umstellen) */
-async function renderMoney(){}
+    // Zentrale Speicherschicht: lokal als Cache + Supabase bei aktivem Login
+    const Store = {
+      async get(key, fallback = null) {
+        const localVal = readLocal(key, undefined);
+        if (sbClient && currentUser) {
+          const { data, error } = await sbClient
+            .from("user_state")
+            .select("payload")
+            .eq("user_id", currentUser.id)
+            .eq("module_key", key)
+            .maybeSingle();
 
-/* ============ MODUL: INSIGHTS ============ */
-async function renderInsights(){
-  const g=await Store.get('garmin',[]),m=await Store.get('mood',{});
-  const pts=g.filter(x=>m[x.date]&&x.sleep_h).map(x=>({x:x.sleep_h,y:m[x.date]}));
-  if(!pts.length)return;
-  chart('ch-ins',{type:'scatter',data:{datasets:[{label:'Schlaf (h) vs. Stimmung',data:pts,backgroundColor:'#0d9488'}]}});
-}
+          if (!error && data) {
+            writeLocal(key, data.payload);
+            return data.payload;
+          }
+        }
+        return localVal !== undefined ? localVal : fallback;
+      },
 
-/* ============ BACKUP ============ */
-$('exp').onclick=async()=>{
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(await Store.all())],{type:'application/json'}));
-  a.download='lifedash-backup-'+today()+'.json';a.click();
-};
-$('imp').onchange=async e=>{
-  const o=JSON.parse(await e.target.files[0].text());
-  for(const k in o)await Store.set(k,o[k]);show('start');
-};
+      async set(key, value) {
+        writeLocal(key, value);
+        if (sbClient && currentUser) {
+          const { error } = await sbClient
+            .from("user_state")
+            .upsert({
+              user_id: currentUser.id,
+              module_key: key,
+              payload: value,
+              updated_at: new Date().toISOString()
+            }, { onConflict: "user_id,module_key" });
 
-const RENDER={start:renderStart,body:renderBody,grades:renderGrades,money:renderMoney,insights:renderInsights};
-show(TABS.some(t=>t[0]===location.hash.slice(1))?location.hash.slice(1):'start');
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
-</script>
+          if (error) {
+            console.error("Supabase Sync-Fehler:", error.message);
+          }
+        }
+      },
+
+      async pushLocalToCloud() {
+        if (!sbClient || !currentUser) return { ok: false, msg: "Bitte zuerst einloggen." };
+        const prefix = "lifeos_";
+        const keys = Object.keys(localStorage)
+          .filter(k => k.startsWith(prefix) && k !== prefix + "supabase_config")
+          .map(k => k.slice(prefix.length));
+
+        for (const key of keys) {
+          await this.set(key, readLocal(key));
+        }
+        return { ok: true, msg: `${keys.length} lokale Einträge in Supabase gesichert.` };
+      }
+    };
+
+    function renderNav() {
+      const topNav = document.getElementById("top-nav");
+      const bottomNav = document.getElementById("bottom-nav");
+
+      topNav.innerHTML = TABS.map(t => `
+        <button onclick="switchTab('${t.id}')"
+          class="px-3 py-1.5 rounded-lg transition ${activeTab === t.id ? "bg-teal-600 text-white font-medium" : "text-slate-400 hover:text-slate-100 hover:bg-slate-800"}">
+          ${t.label}
+        </button>
+      `).join("");
+
+      bottomNav.innerHTML = TABS.map(t => `
+        <button onclick="switchTab('${t.id}')"
+          class="py-2.5 flex flex-col items-center justify-center ${activeTab === t.id ? "text-teal-400 font-semibold" : "text-slate-400"}">
+          <span>${t.label}</span>
+        </button>
+      `).join("");
+    }
+
+    function placeholderCard(title, hint) {
+      return `
+        <div class="rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-6 space-y-2">
+          <h2 class="text-base font-semibold text-teal-300">${title}</h2>
+          <p class="text-sm text-slate-400">${hint}</p>
+        </div>
+      `;
+    }
+
+    async function renderView() {
+      const app = document.getElementById("app");
+      const sbConfig = readLocal("supabase_config", { url: "", anonKey: "" });
+
+      if (activeTab === "start") {
+        app.innerHTML = `
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            ${placeholderCard("Garmin / Körper", "Platz für Schlaf, HRV, Ruhepuls & Schritte.")}
+            ${placeholderCard("Kalender", "Platz für heutige Termine & Google Cal Sync.")}
+            ${placeholderCard("Noten", "Platz für aktuellen Schnitt & nächste Prüfung.")}
+            ${placeholderCard("Finanzen", "Platz für Kontostand & Monatsübersicht.")}
+          </div>
+          ${placeholderCard("Tages-Check-in & Fokus", "Platz für deinen schnellen Stimmungs-/Energie-Check-in (1–5).")}
+        `;
+      } else if (activeTab === "calendar") {
+        app.innerHTML = placeholderCard(
+          "Kalender & Google Calendar Sync",
+          "Modul-Platzhalter: Termine anzeigen, Ereignisse anlegen oder per Google Calendar / Python-Sync in Supabase spiegeln."
+        );
+      } else if (activeTab === "body") {
+        app.innerHTML = placeholderCard(
+          "Körper & Garmin",
+          "Modul-Platzhalter: Daten aus deinem Python-garminconnect-Skript visualisieren."
+        );
+      } else if (activeTab === "grades") {
+        app.innerHTML = placeholderCard(
+          "Noten",
+          "Modul-Platzhalter: Fächer, Gewichtungen, Notenschnitt und Zielnoten-Rechner."
+        );
+      } else if (activeTab === "money") {
+        app.innerHTML = placeholderCard(
+          "Finanz-Dashboard",
+          "Modul-Platzhalter: Hier fügst du später dein bestehendes Finanz-Dashboard ein."
+        );
+      } else if (activeTab === "insights") {
+        app.innerHTML = placeholderCard(
+          "Insights & Korrelationen",
+          "Modul-Platzhalter: Vergleiche zwischen Schlaf/Stress, Stimmung, Noten, Terminen und Ausgaben."
+        );
+      } else if (activeTab === "more") {
+        app.innerHTML = `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-4">
+              <h2 class="text-base font-semibold">1. Supabase-Projekt verbinden</h2>
+              <div class="space-y-3 text-sm">
+                <div>
+                  <label class="block text-slate-400 mb-1">Project URL</label>
+                  <input id="sb-url" type="text" value="${sbConfig.url || ""}" placeholder="https://xxxx.supabase.co"
+                    class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
+                </div>
+                <div>
+                  <label class="block text-slate-400 mb-1">Publishable / anon key</label>
+                  <input id="sb-key" type="password" value="${sbConfig.anonKey || ""}" placeholder="eyJ..."
+                    class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
+                </div>
+                <button onclick="saveSupabaseConfig()"
+                  class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 font-medium text-white">
+                  Verbindung speichern
+                </button>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-4">
+              <h2 class="text-base font-semibold">2. Account & Sync</h2>
+              ${currentUser ? `
+                <div class="space-y-3 text-sm">
+                  <p class="text-teal-300">Eingeloggt als <strong>${currentUser.email}</strong></p>
+                  <div class="flex flex-wrap gap-2">
+                    <button onclick="pushNow()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100">
+                      Lokal -> Cloud laden
+                    </button>
+                    <button onclick="logoutUser()" class="px-3.5 py-2 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-800/60">
+                      Ausloggen
+                    </button>
+                  </div>
+                </div>
+              ` : `
+                <div class="space-y-3 text-sm">
+                  <div>
+                    <label class="block text-slate-400 mb-1">E-Mail</label>
+                    <input id="auth-email" type="email" placeholder="du@beispiel.ch"
+                      class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
+                  </div>
+                  <div>
+                    <label class="block text-slate-400 mb-1">Passwort</label>
+                    <input id="auth-password" type="password" placeholder="Mind. 6 Zeichen"
+                      class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
+                  </div>
+                  <div class="flex flex-wrap gap-2 pt-1">
+                    <button onclick="loginUser()" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 font-medium text-white">
+                      Einloggen
+                    </button>
+                    <button onclick="signupUser()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100">
+                      Registrieren
+                    </button>
+                  </div>
+                </div>
+              `}
+              ${authMessage ? `<p class="text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-lg p-3">${authMessage}</p>` : ""}
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    async function saveSupabaseConfig() {
+      const url = document.getElementById("sb-url").value.trim();
+      const anonKey = document.getElementById("sb-key").value.trim();
+      writeLocal("supabase_config", { url, anonKey });
+      authMessage = "Supabase-Konfiguration gespeichert.";
+      await initSupabase();
+      renderView();
+    }
+
+    async function loginUser() {
+      if (!sbClient) {
+        authMessage = "Bitte zuerst Project URL und Key speichern.";
+        renderView();
+        return;
+      }
+      const email = document.getElementById("auth-email").value.trim();
+      const password = document.getElementById("auth-password").value;
+      const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+      if (error) {
+        authMessage = "Login fehlgeschlagen: " + error.message;
+      } else {
+        currentUser = data.user;
+        authMessage = "Erfolgreich eingeloggt.";
+        updateStatusBadge();
+      }
+      renderView();
+    }
+
+    async function signupUser() {
+      if (!sbClient) {
+        authMessage = "Bitte zuerst Project URL und Key speichern.";
+        renderView();
+        return;
+      }
+      const email = document.getElementById("auth-email").value.trim();
+      const password = document.getElementById("auth-password").value;
+      const { error } = await sbClient.auth.signUp({ email, password });
+      authMessage = error
+        ? "Registrierung fehlgeschlagen: " + error.message
+        : "Account angelegt. Falls nötig, kurz die E-Mail bestätigen und dann einloggen.";
+      renderView();
+    }
+
+    async function logoutUser() {
+      if (sbClient) {
+        await sbClient.auth.signOut();
+      }
+      currentUser = null;
+      authMessage = "Ausgeloggt.";
+      updateStatusBadge();
+      renderView();
+    }
+
+    async function pushNow() {
+      const res = await Store.pushLocalToCloud();
+      authMessage = res.msg;
+      renderView();
+    }
+
+    function switchTab(tabId) {
+      activeTab = tabId;
+      renderNav();
+      renderView();
+    }
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    (async () => {
+      renderNav();
+      await initSupabase();
+      await renderView();
+    })();
+  </script>
 </body>
 </html>
