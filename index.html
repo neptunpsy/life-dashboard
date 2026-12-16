@@ -108,6 +108,7 @@
 
 
 
+
   <nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 border-t border-slate-800 grid grid-cols-7 text-[11px] z-20"></nav>
 
   <script>
@@ -1813,6 +1814,8 @@
 
 
 
+
+
 <!-- GARMIN_UI_V2_SCRIPT_START -->
 <style>
   .g2-wrap.hidden {
@@ -1986,7 +1989,7 @@
   }
   .g2-squares {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
     gap: 8px;
     max-height: 270px;
     overflow-y: auto;
@@ -2010,7 +2013,7 @@
     font-variant-numeric: tabular-nums;
   }
   .g2-sq-num {
-    font-size: 1.05rem;
+    font-size: 1.08rem;
     font-weight: 800;
     color: #f8fafc;
     font-variant-numeric: tabular-nums;
@@ -2020,8 +2023,9 @@
   .g2-sq-num.sleep-ok { color: #2dd4bf; }
   .g2-sq-num.sleep-low { color: #fbbf24; }
   .g2-sq-sub {
-    font-size: 0.67rem;
-    color: #64748b;
+    font-size: 0.7rem;
+    color: #94a3b8;
+    font-variant-numeric: tabular-nums;
   }
   .g2-band-box {
     padding: 8px;
@@ -2223,7 +2227,6 @@
       return days.slice(-n);
     }
 
-    // Gleitender Durchschnitt (Rolling Window), damit lange Zeiträume ruhige Kurven statt Zacken zeigen
     function smoothSeries(pts, key, winSize) {
       if (!winSize || winSize <= 1) {
         return pts.map((p) => (typeof p[key] === "number" && !Number.isNaN(p[key])) ? Number(p[key]) : null);
@@ -2252,7 +2255,6 @@
         return "<div class='g2-meta'>Keine HRV- oder Ruhepuls-Werte im Zeitraum.</div>";
       }
 
-      // Glättungsfenster wächst mit dem Zeitraum für ruhigere Kurven
       const smoothWin = pts.length > 180 ? 11 : pts.length > 75 ? 7 : pts.length > 25 ? 5 : 2;
       const smoothHrv = smoothSeries(pts, "hrv", smoothWin);
       const smoothHr = smoothSeries(pts, "ruhepuls", smoothWin);
@@ -2269,7 +2271,6 @@
       const rhrVals = smoothHr.filter((v) => typeof v === "number" && !Number.isNaN(v) && v > 0);
       const hrvVals = smoothHrv.filter((v) => typeof v === "number" && !Number.isNaN(v) && v > 0);
 
-      // Etwas grössere Einheiten / Puffer auf Y-Achsen für ruhige Darstellung
       const minHr = rhrVals.length ? Math.max(35, Math.floor((Math.min(...rhrVals) - 5) / 5) * 5) : 45;
       const maxHr = rhrVals.length ? Math.ceil((Math.max(...rhrVals) + 5) / 5) * 5 : 85;
       const spanHr = Math.max(10, maxHr - minHr);
@@ -2320,7 +2321,6 @@
         .filter(Boolean)
         .join(" ");
 
-      // Kleinere Abstände / mehrere Tagesmarkierungen auf der X-Achse
       const targetTicks = Math.min(pts.length, 10);
       const step = Math.max(1, Math.floor((pts.length - 1) / Math.max(1, targetTicks - 1)));
       const xTicks = [];
@@ -2357,8 +2357,16 @@
       `;
     }
 
+    function formatZonesInMinutes(zonen) {
+      if (!Array.isArray(zonen) || !zonen.length) return "-";
+      return zonen.map((sec, idx) => {
+        const mins = Math.round((Number(sec) || 0) / 60);
+        return `Z${idx + 1}: ${mins} min`;
+      }).join(" · ");
+    }
+
     function formatActivityDetails(a, ld) {
-      const zText = Array.isArray(a.zonen) && a.zonen.length ? a.zonen.join(" / ") : "-";
+      const zText = formatZonesInMinutes(a.zonen);
       const distKm = typeof a.distanz_m === "number" ? `${(a.distanz_m / 1000).toFixed(2)} km` : "-";
       let paceText = "-";
       if (typeof a.distanz_m === "number" && a.distanz_m > 0 && typeof a.dauer_min === "number" && a.dauer_min > 0) {
@@ -2396,7 +2404,7 @@
 
       return `
         <div class="g2-act-grid">${gridHtml}</div>
-        <div style="margin-top:6px;"><strong>Herzfrequenz-Zonen (Z1–Z5):</strong> ${zText}</div>
+        <div style="margin-top:6px;"><strong>HR-Zonen:</strong> ${zText}</div>
       `;
     }
 
@@ -2567,11 +2575,12 @@
           : "<div class='g2-meta'>Keine Belastungsdaten im Zeitraum.</div>";
       }
 
+      // Schlaf: GROSS = Sleep Score, KLEIN = Stunden (h)
       const avgSleepSlice = avg(sliceDays.map((d) => d.schlaf_h));
       const scoreSlice = sleepScore(avgSleepSlice);
       if (sleepHeadEl) {
         sleepHeadEl.textContent = avgSleepSlice != null
-          ? `Ø ${fmtDe(avgSleepSlice, 1)}h · Score ${scoreSlice ?? "-"}`
+          ? `Ø Score ${scoreSlice ?? "-"} · Ø ${fmtDe(avgSleepSlice, 1)} h`
           : "";
       }
       if (sleepSqEl) {
@@ -2580,13 +2589,13 @@
           ? sleepItems.map((d) => {
               const h = typeof d.schlaf_h === "number" && !Number.isNaN(d.schlaf_h) ? d.schlaf_h : null;
               const sc = sleepScore(h);
-              const cls = h == null ? "" : h >= 7.5 ? "sleep-ok" : "sleep-low";
+              const cls = sc == null ? "" : sc >= 90 ? "sleep-ok" : "sleep-low";
               const dayLbl = String(d.datum || "").slice(5).split("-").reverse().join(".");
               return `
                 <div class="g2-sq">
                   <span class="g2-sq-top">${dayLbl}</span>
-                  <span class="g2-sq-num ${cls}">${h != null ? fmtDe(h, 1) + "h" : "-"}</span>
-                  <span class="g2-sq-sub">${sc != null ? "Score " + sc : ""}</span>
+                  <span class="g2-sq-num ${cls}">${sc != null ? sc : "-"}</span>
+                  <span class="g2-sq-sub">${h != null ? fmtDe(h, 1) + " h" : "-"}</span>
                 </div>
               `;
             }).join("")
@@ -2658,15 +2667,22 @@
       });
 
       await fetchBodyData();
-      setTimeout(renderGarminUi, 150);
+      setTimeout(syncVisibility, 120);
 
       document.addEventListener("click", (ev) => {
-        if (ev.target && ev.target.closest && ev.target.closest("#g2-act-list")) return;
+        const target = ev.target;
+        if (!target || !target.closest) return;
+        if (target.closest("#g2-act-list")) return;
+        const clickedTabBtn = target.closest("button, a, [role='tab'], nav");
         setTimeout(async () => {
-          await fetchBodyData();
           syncVisibility();
-          if (isGarminActive()) renderGarminUi();
-        }, 70);
+          if (isGarminActive()) {
+            await fetchBodyData();
+            renderGarminUi();
+          } else if (clickedTabBtn && typeof renderView === "function") {
+            try { renderView(); } catch (_) {}
+          }
+        }, 60);
       });
     });
   })();
