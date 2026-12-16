@@ -23,6 +23,17 @@
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen pb-20 md:pb-8">
+<!-- GARMIN_TEST_BOX_START -->
+<section id="garmin-test-box" style="margin: 16px 0; padding: 14px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #0f172a;">
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+    <strong>Garmin Test-Vorschau (body)</strong>
+    <button type="button" onclick="renderGarminTestPreview()" style="padding: 4px 10px; border-radius: 6px; border: 1px solid #94a3b8; background: #ffffff; cursor: pointer;">
+      Neu laden
+    </button>
+  </div>
+  <pre id="garmin-test-output" style="margin-top: 8px; white-space: pre-wrap; font-size: 12px;">Lade Testdaten...</pre>
+</section>
+<!-- GARMIN_TEST_BOX_END -->
   <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
     <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
       <div class="flex items-center gap-2.5">
@@ -1734,5 +1745,58 @@
       await renderView();
     })();
   </script>
+
+<!-- GARMIN_TEST_SCRIPT_START -->
+<script>
+  function renderGarminTestPreview() {
+    const out = document.getElementById("garmin-test-output");
+    if (!out) return;
+
+    let bodyData = null;
+
+    if (window.Store && typeof window.Store.get === "function") {
+      bodyData = window.Store.get("body");
+    } else if (window.store && window.store.body) {
+      bodyData = window.store.body;
+    }
+
+    if (!bodyData) {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k));
+          if (parsed && (parsed.body || parsed.taeglich || parsed.aktivitaeten)) {
+            bodyData = parsed.body || parsed;
+            break;
+          }
+        } catch (_) {}
+      }
+    }
+
+    if (!bodyData) {
+      out.textContent = "Noch keine body-Daten gefunden. Bitte zuerst Cloud -> Lokal holen klicken.";
+      return;
+    }
+
+    const tage = Array.isArray(bodyData.taeglich) ? bodyData.taeglich : [];
+    const akt = Array.isArray(bodyData.aktivitaeten) ? bodyData.aktivitaeten : [];
+    const letzterTag = tage.length ? tage[tage.length - 1] : null;
+    const letzteAkt = akt.length ? akt[akt.length - 1] : null;
+
+    out.textContent = JSON.stringify({
+      erzeugt: bodyData.erzeugt || null,
+      letzter_tag: letzterTag,
+      letzte_aktivitaet: letzteAkt,
+      anzahl_tage: tage.length,
+      anzahl_aktivitaeten: akt.length
+    }, null, 2);
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    setTimeout(renderGarminTestPreview, 500);
+  });
+</script>
+<!-- GARMIN_TEST_SCRIPT_END -->
 </body>
 </html>
