@@ -2813,35 +2813,19 @@
         if (activeGaBtn) {
           raw = String(activeGaBtn.getAttribute("data-days") || activeGaBtn.textContent || "").trim().toLowerCase();
         }
-        if (!raw) {
-          const activeBtn = document.querySelector(
-            '[data-range].active, [data-range][aria-pressed="true"], ' +
-            '[data-period].active, [data-period][aria-pressed="true"], ' +
-            '[data-timeframe].active, [data-timeframe][aria-pressed="true"], ' +
-            '.range-btn.active, .period-btn.active, .timeframe-btn.active, ' +
-            '.zeitraum-btn.active, button.active[data-days], button[aria-pressed="true"][data-days]'
-          );
-          if (activeBtn) {
-            raw = (
-              activeBtn.getAttribute("data-range") ||
-              activeBtn.getAttribute("data-period") ||
-              activeBtn.getAttribute("data-timeframe") ||
-              activeBtn.getAttribute("data-days") ||
-              activeBtn.textContent ||
-              ""
-            ).trim().toLowerCase();
-          }
-        }
       } catch (_) {}
 
       if (raw === "all" || raw.includes("alltime") || raw.includes("gesamt") || raw.includes("alles")) {
-        const dates = [
+        // Bei Alltime nur ab dem ersten Plan-Eintrag oder der ersten Aktivitaet starten,
+        // damit fruehere Jahre ohne Trainingsplan den Score nicht verfaelschen.
+        const trainingDates = [
           ...plans.map((x) => x && x.date).filter(Boolean),
           ...acts.map((x) => x && x.datum).filter(Boolean),
-          ...days.map((x) => x && x.datum).filter(Boolean),
         ].sort();
-        const earliest = dates[0] && dates[0] <= todayStr ? dates[0] : toYmd(new Date(nowUtc.getTime() - (fallbackDays - 1) * DAY));
-        return { from: earliest, to: todayStr, days: null, label: "Alltime" };
+        const fallbackFrom = toYmd(new Date(nowUtc.getTime() - (fallbackDays - 1) * DAY));
+        const startStr = trainingDates[0] && trainingDates[0] <= todayStr ? trainingDates[0] : fallbackFrom;
+        const spanDays = Math.max(1, Math.round((nowUtc.getTime() - parseUtc(startStr).getTime()) / DAY) + 1);
+        return { from: startStr, to: todayStr, days: spanDays, label: "Alltime" };
       }
 
       let nDays = null;
@@ -2858,7 +2842,7 @@
 // DISZIPLIN_TIMEFRAME_END
 
     function disziplin(p, plans, today) {
-      const { from } = resolveDisziplinRange(today, plans, p.acts, p.days, 28);
+      const { from, days: spanDays } = resolveDisziplinRange(today, plans, p.acts, p.days, 28);
       const rf = readLocal("training_reflexion", {}) || {};
       const calWin = plans.filter(x => x.date >= from && x.date <= today);
       const fixedWin = fixedWeeklyPlansForRange(calWin, from, today);
@@ -2907,18 +2891,19 @@
         }
       }
 
-      const tdays = new Set(p.acts.filter(a => a.datum > from && a.datum <= today && (a.dauer_min || 0) >= TRAININGSTAG_MIN).map(a => a.datum));
-      const ziel = past.length >= 4 ? clamp(Math.round(past.length / 4), 2, 7) : 3;
-      const kon = p.acts.length ? Math.min(1, tdays.size / (ziel * 4)) : null;
+      const tdays = new Set(p.acts.filter(a => a.datum >= from && a.datum <= today && (a.dauer_min || 0) >= TRAININGSTAG_MIN).map(a => a.datum));
+      const weeksInSpan = Math.max(1, (spanDays || 28) / 7);
+      const zielPerWeek = past.length >= 4 ? clamp(Math.round(past.length / weeksInSpan), 2, 7) : 3;
+      const zielTotal = Math.max(1, Math.round(zielPerWeek * weeksInSpan));
+      const kon = p.acts.length ? Math.min(1, tdays.size / zielTotal) : null;
       const comps = [];
       if (erf != null) comps.push({ k: "Erfüllung", w: 50, v: erf });
       if (umf != null) comps.push({ k: "Umfang", w: 25, v: umf });
       if (kon != null) comps.push({ k: "Konstanz", w: 25, v: kon });
       const score = comps.length ? Math.round(100 * comps.reduce((a, c) => a + c.v * c.w, 0) / comps.reduce((a, c) => a + c.w, 0)) : null;
       const pending = win.filter(pl => pl.ended && pl.date >= addDays(today, -7) && !(pl.rf && (pl.rf.s === "skipped" || (pl.rf.s && pl.rf.f != null)))).reverse().slice(0, 5);
-      return { score, erf, umf, kon, pastN: past.length, done: plannedDone, extraDone, tdays: tdays.size, ziel: ziel * 4, pending };
+      return { score, erf, umf, kon, pastN: past.length, done: plannedDone, extraDone, tdays: tdays.size, ziel: zielTotal, pending };
     }
-
     function reflRow(pl) {
       const k = esc(encodeURIComponent(pl.key));
       const btn = (attr, val, label) => `<button type="button" data-refl="${k}" ${attr}="${val}" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 text-slate-200 hover:bg-slate-700">${label}</button>`;
