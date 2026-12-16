@@ -1208,6 +1208,173 @@
         </div>`;
     }
 
+    // ================= NOTEN =================
+    // Startdaten aus dem Schulnetz-PDF (Stand 15.12.2026). Zeilen: [Datum, Thema, Note|null, Gewicht, Klassenschnitt|null]
+    const GRADES_SEED = (() => {
+      const S = (id, name, rows) => ({ id, name, exams: rows.map((r, i) => ({ id: id + i, date: r[0], title: r[1], grade: r[2], weight: r[3], avg: r[4] })) });
+      return { subjects: [
+        S("bg", "Bildnerisches Gestalten", [["2026-10-15", "Surrealismus", 4.33, 1, 5.123]]),
+        S("bi", "Biologie", [["2026-09-25", "Kurzprüfung Pilze (K)", 6, 0.25, 5.422], ["2026-10-27", "BI-Prüfung (P)", 5.3, 1, 5.317], ["2027-01-19", "BI-Prüfung (P)", null, 1, null]]),
+        S("ch", "Chemie", [["2026-10-14", "P CH 1", 5, 1, 4.748], ["2026-12-09", "P CH 2", 5.2, 1, 4.592]]),
+        S("de", "Deutsch", [["2026-09-11", "Test zum Einstieg", 5.5, 1, 4.704], ["2026-11-06", "Antigone und Dramatik (Skript)", 5.7, 1, 4.57], ["2026-11-21", "Antigone: Nachprüfung", null, 1, null]]),
+        S("en", "Englisch", [["2026-09-18", "File 1", 5.4, 1, 4.983], ["2026-11-27", "File 2", 5, 1, 4.968]]),
+        S("fr", "Französisch", [["2026-10-19", "Test formes et sens des verbes de cours intensif I", 5.5, 0.5, 4.791], ["2026-11-02", "Test leçon 1", 4.4, 1, 4.309]]),
+        S("gg", "Geografie", [["2026-10-12", "Plattentektonik 1", 5.3, 1, 4.5], ["2026-12-14", "Plattentektonik 2", null, 1, null]]),
+        S("gs", "Geschichte", [["2026-10-22", "P-Prüfung 1", 5.6, 1, 5.009], ["2026-12-10", "P-Prüfung 2", null, 1, null]]),
+        S("in", "Informatik", [["2026-09-08", "Kurztest Codierung", 6, 0.5, 5.343], ["2026-12-01", "Prfg 1: Programmierung", 5.9, 1, 5.046]]),
+        S("lsn", "Life Sciences I", []),
+        S("ma", "Mathematik", [["2026-09-16", "Standorttest", 5.2, 1, 4.957], ["2026-11-13", "Prüfung Lineare Funktionen und Gleichungssysteme", 5.9, 1, 4.517]]),
+        S("mu", "Musik", [["2026-10-29", "Theorie & Gehörbildung", 3.9, 1, 5.122]]),
+        S("sh", "Sport", [["2026-09-09", "Crosslauf", 5.2, 1, 5.056], ["2026-09-09", "FB Jonglieren", 4, 0.5, 4.811], ["2026-10-13", "Projektorientierter Unterricht", null, 1, 4.467], ["2026-11-04", "Unihockey Technik", 3.5, 0.5, 4.611], ["2026-11-25", "Unihockey", 5, 0.5, 5.069]]),
+        S("wr", "Wirtschaft und Recht", [["2026-10-23", "Einführung, Unternehmensarten und Unternehmensmodell", 5.9, 1, 5.278]])
+      ] };
+    })();
+
+    let gradeOpen = {};
+    function gEsc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+    function gData() { return readLocal("grades", null); }
+    function gToday() { const n = new Date(); return n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0"); }
+    function gDate(s) { return s.split("-").reverse().join("."); }
+    function gAvg(s) {
+      const g = s.exams.filter(e => e.grade != null), w = g.reduce((a, e) => a + e.weight, 0);
+      return w ? g.reduce((a, e) => a + e.grade * e.weight, 0) / w : null;
+    }
+    function gOverall(d) { const a = d.subjects.map(gAvg).filter(x => x != null); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; }
+    function gColor(v) { return v == null ? "text-slate-500" : v < 4 ? "text-rose-400" : v < 4.5 ? "text-amber-400" : "text-emerald-400"; }
+    function gFmt(v) { return v == null ? "–" : v.toFixed(3); }
+    function gPending(d) {
+      const out = [];
+      d.subjects.forEach(s => s.exams.forEach(e => { if (e.grade == null) out.push({ ...e, sub: s.name }); }));
+      return out.sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    async function gSave(d) { await Store.set("grades", d); renderGrades(); }
+    async function gradesSeed() { await gSave(JSON.parse(JSON.stringify(GRADES_SEED))); }
+    async function gradesEmpty() { await gSave({ subjects: [] }); }
+    async function gradeSet(sid, eid, v) {
+      const d = gData(), e = d.subjects.find(s => s.id === sid).exams.find(x => x.id === eid);
+      const n = parseFloat(String(v).replace(",", "."));
+      e.grade = isFinite(n) && n >= 1 && n <= 6 ? n : null;
+      await gSave(d);
+    }
+    function gradeEdit(sid, eid) {
+      const e = gData().subjects.find(s => s.id === sid).exams.find(x => x.id === eid);
+      const v = prompt("Note (leer = entfernen):", e.grade);
+      if (v !== null) gradeSet(sid, eid, v);
+    }
+    async function gradeAdd(sid) {
+      const g = pre => document.getElementById(pre + sid), d = gData(), s = d.subjects.find(x => x.id === sid);
+      const date = g("gd-").value, title = g("gt-").value.trim();
+      const gr = parseFloat(g("gg-").value.replace(",", ".")), w = parseFloat(g("gw-").value.replace(",", ".")) || 1;
+      if (!date || !title) { alert("Datum und Thema ausfüllen."); return; }
+      s.exams.push({ id: sid + Date.now().toString(36), date, title, grade: isFinite(gr) && gr >= 1 && gr <= 6 ? gr : null, weight: w, avg: null });
+      s.exams.sort((a, b) => a.date.localeCompare(b.date));
+      gradeOpen[sid] = true;
+      await gSave(d);
+    }
+    async function gradeDelExam(sid, eid) {
+      if (!confirm("Prüfung löschen?")) return;
+      const d = gData(), s = d.subjects.find(x => x.id === sid);
+      s.exams = s.exams.filter(e => e.id !== eid);
+      await gSave(d);
+    }
+    async function gradeAddSubject() {
+      const n = (prompt("Name des Fachs:") || "").trim();
+      if (!n) return;
+      const d = gData();
+      d.subjects.push({ id: "s" + Date.now().toString(36), name: n, exams: [] });
+      await gSave(d);
+    }
+    function gradeCalc() {
+      const d = gData(); if (!d) return;
+      const sel = document.getElementById("gc-sub"), out = document.getElementById("gc-out"); if (!sel || !out) return;
+      const t = parseFloat(document.getElementById("gc-t").value.replace(",", ".")), w = parseFloat(document.getElementById("gc-w").value.replace(",", ".")) || 1;
+      const s = d.subjects.find(x => x.id === sel.value);
+      if (!s || !isFinite(t)) { out.textContent = ""; return; }
+      const g = s.exams.filter(e => e.grade != null), W = g.reduce((a, e) => a + e.weight, 0), S = g.reduce((a, e) => a + e.grade * e.weight, 0);
+      const need = (t * (W + w) - S) / w;
+      out.textContent = need > 6 ? "Mit einer Prüfung (Gewicht " + w + ") nicht mehr erreichbar, du bräuchtest " + need.toFixed(2) + "."
+        : need <= 1 ? "Der Schnitt ist schon gesichert, auch mit der schlechtesten Note."
+        : "Du brauchst mindestens eine " + (Math.ceil(need * 100) / 100).toFixed(2) + ".";
+    }
+
+    function gradesStartCard() {
+      const d = gData();
+      const body = !d ? `<p class="text-sm text-slate-400">Noch keine Noten.</p>` : (() => {
+        const o = gOverall(d), next = gPending(d).find(e => e.date >= gToday());
+        return `<p class="text-lg font-semibold tabular-nums ${gColor(o)}">Ø ${gFmt(o)}</p>${next ? `<p class="text-xs text-slate-400">Nächste Prüfung: ${gDate(next.date)}, ${gEsc(next.sub)}</p>` : ""}`;
+      })();
+      return `<div onclick="switchTab('grades')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-1.5 hover:border-teal-600/60"><h2 class="text-sm font-medium text-teal-300">Noten</h2>${body}</div>`;
+    }
+
+    function moodStartCard() {
+      const m = readLocal("mood", {}), t = gToday(), faces = ["😞", "😕", "😐", "🙂", "😄"];
+      return `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-3"><h2 class="text-sm font-medium text-teal-300">Tages-Check-in</h2><p class="text-xs text-slate-400">Wie fühlst du dich heute?</p>
+        <div class="flex gap-2">${faces.map((f, i) => `<button onclick="moodSet(${i + 1})" class="text-2xl px-3 py-2 rounded-xl border ${m[t] === i + 1 ? "border-teal-500 bg-teal-950" : "border-slate-700 hover:bg-slate-800"}">${f}</button>`).join("")}</div></div>`;
+    }
+    async function moodSet(n) {
+      const m = readLocal("mood", {});
+      m[gToday()] = n;
+      await Store.set("mood", m);
+      renderStart();
+    }
+
+    function renderGrades() {
+      const app = document.getElementById("app"), d = gData();
+      if (!d) {
+        app.innerHTML = `<div class="rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-6 space-y-3 max-w-xl"><h2 class="text-base font-semibold text-teal-300">Noten</h2>
+          <p class="text-sm text-slate-400">Noch keine Noten gespeichert. Lade deine aktuellen Noten (Stand 15.12.2026, aus dem Schulnetz-PDF) oder starte leer.</p>
+          <div class="flex gap-2"><button onclick="gradesSeed()" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-sm">Aktuelle Noten laden</button>
+          <button onclick="gradesEmpty()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-sm">Leer starten</button></div></div>`;
+        return;
+      }
+      const o = gOverall(d), pend = gPending(d), today = gToday();
+      const withGrade = d.subjects.filter(s => gAvg(s) != null).length, bad = d.subjects.filter(s => gAvg(s) != null && gAvg(s) < 4).length;
+      const cards = `<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5"><div class="text-xs text-slate-400">Ø aller Fächer</div><div class="text-2xl font-semibold tabular-nums ${gColor(o)}">${gFmt(o)}</div></div>
+        <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5"><div class="text-xs text-slate-400">Fächer mit Note</div><div class="text-2xl font-semibold tabular-nums">${withGrade}</div></div>
+        <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5"><div class="text-xs text-slate-400">Ungenügend (&lt; 4)</div><div class="text-2xl font-semibold tabular-nums ${bad ? "text-rose-400" : ""}">${bad}</div></div>
+        <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5"><div class="text-xs text-slate-400">Ohne Note</div><div class="text-2xl font-semibold tabular-nums">${pend.length}</div></div></div>`;
+
+      const upcoming = pend.filter(e => e.date >= today), missing = pend.filter(e => e.date < today);
+      const pendRow = e => `<div class="flex gap-3 text-sm"><span class="w-20 shrink-0 text-slate-400">${gDate(e.date)}</span><span class="flex-1 truncate">${gEsc(e.sub)}: ${gEsc(e.title)}</span></div>`;
+      const pendCard = `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-2">
+        <div class="text-sm font-medium text-teal-300">Anstehende Prüfungen</div>${upcoming.map(pendRow).join("") || `<p class="text-sm text-slate-500">Keine eingetragen.</p>`}
+        ${missing.length ? `<div class="pt-2 text-sm font-medium text-amber-300">Note fehlt noch</div>${missing.map(pendRow).join("")}` : ""}</div>`;
+
+      const subs = d.subjects.map(s => {
+        const a = gAvg(s);
+        const rows = s.exams.map(e => `<div class="flex items-center gap-2 py-1.5 border-t border-slate-800 text-sm">
+          <span class="w-20 shrink-0 text-xs text-slate-400">${gDate(e.date)}</span>
+          <span class="flex-1 min-w-0 truncate" title="${gEsc(e.title)}">${gEsc(e.title)}</span>
+          <span class="hidden sm:block w-24 text-right text-xs text-slate-500">${e.avg != null ? "Klasse " + e.avg.toFixed(2) : ""}</span>
+          <span class="w-10 text-right text-xs text-slate-500">×${e.weight}</span>
+          ${e.grade != null ? `<button onclick="gradeEdit('${s.id}','${e.id}')" class="w-12 text-right font-semibold tabular-nums ${gColor(e.grade)}">${e.grade}</button>`
+            : `<input inputmode="decimal" placeholder="Note" onchange="gradeSet('${s.id}','${e.id}',this.value)" class="w-16 rounded bg-slate-950 border border-slate-700 px-1.5 py-0.5 text-right text-slate-100">`}
+          <button onclick="gradeDelExam('${s.id}','${e.id}')" class="text-slate-500 hover:text-rose-400">×</button></div>`).join("");
+        const inp = "rounded bg-slate-950 border border-slate-700 px-2 py-1 text-slate-100 text-sm";
+        return `<details ${gradeOpen[s.id] ? "open" : ""} ontoggle="gradeOpen['${s.id}']=this.open" class="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+          <summary class="flex items-center justify-between cursor-pointer"><span class="font-medium">${gEsc(s.name)}</span><span class="font-semibold tabular-nums ${gColor(a)}">${gFmt(a)}</span></summary>
+          <div class="mt-3">${rows || `<p class="text-sm text-slate-500">Noch keine Prüfungen.</p>`}
+            <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-800">
+              <input id="gd-${s.id}" type="date" class="${inp}"><input id="gt-${s.id}" placeholder="Thema" class="${inp} flex-1 min-w-32">
+              <input id="gg-${s.id}" inputmode="decimal" placeholder="Note" class="${inp} w-16"><input id="gw-${s.id}" inputmode="decimal" value="1" class="${inp} w-14" title="Gewicht">
+              <button onclick="gradeAdd('${s.id}')" class="px-3 py-1 rounded bg-teal-600 hover:bg-teal-500 text-white text-sm">+ Prüfung</button></div></div></details>`;
+      }).join("");
+
+      const calc = `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3">
+        <div class="text-sm font-medium text-teal-300">Zielnoten-Rechner</div>
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <select id="gc-sub" onchange="gradeCalc()" class="rounded bg-slate-950 border border-slate-700 px-2 py-1 text-slate-100">${d.subjects.map(s => `<option value="${s.id}">${gEsc(s.name)}</option>`).join("")}</select>
+          <span class="text-slate-400">Ziel-Ø</span><input id="gc-t" value="5" inputmode="decimal" oninput="gradeCalc()" class="w-16 rounded bg-slate-950 border border-slate-700 px-2 py-1 text-slate-100">
+          <span class="text-slate-400">Gewicht der nächsten Prüfung</span><input id="gc-w" value="1" inputmode="decimal" oninput="gradeCalc()" class="w-14 rounded bg-slate-950 border border-slate-700 px-2 py-1 text-slate-100"></div>
+        <p id="gc-out" class="text-sm text-slate-200"></p></div>`;
+
+      app.innerHTML = `<div class="space-y-5 max-w-3xl">${cards}${pendCard}<div class="space-y-3">${subs}</div>
+        <button onclick="gradeAddSubject()" class="px-3 py-1.5 rounded-lg border border-slate-700 text-sm text-slate-300 hover:bg-slate-800">+ Fach hinzufügen</button>${calc}</div>`;
+      gradeCalc();
+    }
+
     function renderStart() {
       const app = document.getElementById("app");
       if (activeTab !== "start") return;
@@ -1220,13 +1387,13 @@
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
           ${placeholderCard("Garmin / Körper", "Platz für Schlaf, HRV, Ruhepuls & Schritte.", "body")}
           ${calendarStartCard()}
-          ${placeholderCard("Noten", "Platz für aktuellen Schnitt & nächste Prüfung.", "grades")}
+          ${gradesStartCard()}
           <div onclick="switchTab('money')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-1.5 hover:border-teal-600/60">
             <h2 class="text-sm font-medium text-teal-300">Finanzen</h2>
             <p class="text-lg font-semibold tabular-nums text-slate-100">${moneyText}</p>
           </div>
         </div>
-        ${placeholderCard("Tages-Check-in & Fokus", "Platz für deinen schnellen Stimmungs-/Energie-Check-in (1–5).")}
+        ${moodStartCard()}
       `;
     }
 
@@ -1244,7 +1411,7 @@
       } else if (activeTab === "body") {
         app.innerHTML = placeholderCard("Körper & Garmin", "Modul-Platzhalter: Daten aus deinem Python-garminconnect-Skript.");
       } else if (activeTab === "grades") {
-        app.innerHTML = placeholderCard("Noten", "Modul-Platzhalter: Fächer, Gewichtungen & Zielnoten-Rechner.");
+        renderGrades();
       } else if (activeTab === "insights") {
         app.innerHTML = placeholderCard("Insights & Korrelationen", "Modul-Platzhalter: Zusammenhänge über alle Lebensbereiche.");
       } else if (activeTab === "more") {
