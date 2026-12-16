@@ -1368,6 +1368,113 @@
         <div class="relative h-56 mb-3"><canvas id="gch-${s.id}"></canvas></div>`;
     }
 
+    // ---- Noten: Rangliste und Prognose ----
+    let gfList = [];
+    const GF_RE = /(prüfung|pruefung|prfg|test|klausur|probe|lernkontrolle|\(p\)|\(k\))/i;
+    function gKey(dt) { return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0"); }
+    function gFc(d) { d.fc = d.fc || { cal: "", all: false, rows: {} }; d.fc.rows = d.fc.rows || {}; return d.fc; }
+    function gGuess(d, text) {
+      const t = String(text || "").toLowerCase();
+      for (const s of d.subjects) {
+        const first = s.name.toLowerCase().split(/[\s,]+/)[0];
+        if ((first.length >= 4 && t.includes(first)) || new RegExp("(^|[^a-z])" + s.id + "-", "i").test(String(text || ""))) return s.id;
+      }
+      return "";
+    }
+    function gfRows(d) {
+      const fc = gFc(d), today = gToday(), rows = [];
+      d.subjects.forEach(s => s.exams.forEach(e => {
+        if (e.grade == null && e.date >= today) rows.push({ key: "x:" + e.id, date: e.date, title: e.title, sub: s.id, w: e.weight, on: true, fixed: true });
+      }));
+      if (typeof calEvents === "function") {
+        const all = calEvents(), names = [...new Set(all.map(e => e.cal))];
+        const cal = fc.cal || names.find(n => /schul/i.test(n)) || "*", horizon = Date.now() + 60 * 864e5;
+        all.filter(e => (cal === "*" || e.cal === cal) && e.en >= new Date() && e.s.getTime() <= horizon).forEach(e => {
+          const hit = GF_RE.test(e.title);
+          if (!hit && !fc.all) return;
+          const sub = gGuess(d, e.title + " " + (e.location || "")), date = gKey(e.s);
+          if (rows.some(r => r.fixed && r.sub === sub && r.date === date)) return;
+          rows.push({ key: "c:" + e.id, date, title: e.title, sub, w: 1, on: hit, fixed: false });
+        });
+      }
+      rows.sort((a, b) => a.date.localeCompare(b.date));
+      return rows.slice(0, 60).map(r => {
+        const o = fc.rows[r.key] || {}, subj = o.sub ?? r.sub, s = d.subjects.find(x => x.id === subj);
+        const base = s && gAvg(s) != null ? +gAvg(s).toFixed(2) : 5;
+        return { ...r, sub: subj, w: o.w ?? r.w, g: o.g ?? base, on: o.on ?? r.on };
+      });
+    }
+    function gfSet(i, field, val) {
+      const d = gData(), r = gfList[i]; if (!d || !r) return;
+      const o = gFc(d).rows[r.key] = gFc(d).rows[r.key] || {};
+      if (field === "on") o.on = !!val;
+      else if (field === "sub") { o.sub = val; delete o.g; }
+      else { const n = parseFloat(String(val).replace(",", ".")); if (isFinite(n)) o[field] = n; }
+      Store.set("grades", d); gfRender();
+    }
+    function gfCal(v) { const d = gData(); gFc(d).cal = v; Store.set("grades", d); gfRender(); }
+    function gfAll(c) { const d = gData(); gFc(d).all = !!c; Store.set("grades", d); gfRender(); }
+    function gfScenario(mode) {
+      const d = gData(); gfList.forEach(r => {
+        const o = gFc(d).rows[r.key] = gFc(d).rows[r.key] || {};
+        if (mode === "avg") delete o.g; else o.g = mode === "best" ? 6 : 4;
+      });
+      Store.set("grades", d); gfRender();
+    }
+    function gfRender() {
+      const box = document.getElementById("gf-card"), d = gData(); if (!box || !d) return;
+      const fc = gFc(d); gfList = gfRows(d);
+      const names = typeof calEvents === "function" ? [...new Set(calEvents().map(e => e.cal))] : [];
+      const cur = fc.cal || names.find(n => /schul/i.test(n)) || "*";
+      const inp = "rounded bg-slate-950 border border-slate-700 px-1.5 py-0.5 text-slate-100 text-sm";
+      const sc = "px-3 py-1 rounded-full border border-slate-700 text-xs text-slate-300 hover:bg-slate-800";
+      const head = `<div class="flex flex-wrap items-center gap-2 text-sm">
+        ${names.length ? `<span class="text-slate-400">Kalender</span><select onchange="gfCal(this.value)" class="${inp}"><option value="*" ${cur === "*" ? "selected" : ""}>Alle</option>${names.map(n => `<option ${n === cur ? "selected" : ""}>${gEsc(n)}</option>`).join("")}</select>` : ""}
+        <label class="flex items-center gap-1.5 text-slate-400"><input type="checkbox" ${fc.all ? "checked" : ""} onchange="gfAll(this.checked)"> Alle Termine zeigen</label>
+        <span class="sm:ml-auto flex gap-2"><button onclick="gfScenario('avg')" class="${sc}">Wie bisher</button><button onclick="gfScenario('best')" class="${sc}">Alle 6.0</button><button onclick="gfScenario('bad')" class="${sc}">Alle 4.0</button></span></div>`;
+      const rowsHtml = gfList.map((r, i) => `<div class="flex flex-wrap items-center gap-2 py-1.5 border-t border-slate-800 text-sm">
+        <input type="checkbox" ${r.on ? "checked" : ""} onchange="gfSet(${i},'on',this.checked)">
+        <span class="w-20 shrink-0 text-xs text-slate-400">${gDate(r.date)}</span>
+        <span class="flex-1 min-w-40 truncate" title="${gEsc(r.title)}">${gEsc(r.title)}</span>
+        <select onchange="gfSet(${i},'sub',this.value)" class="${inp}"><option value="">Fach wählen</option>${d.subjects.map(s => `<option value="${s.id}" ${s.id === r.sub ? "selected" : ""}>${gEsc(s.name)}</option>`).join("")}</select>
+        <input value="${r.w}" inputmode="decimal" onchange="gfSet(${i},'w',this.value)" class="${inp} w-12" title="Gewicht">
+        <input value="${r.g}" inputmode="decimal" onchange="gfSet(${i},'g',this.value)" class="${inp} w-14" title="angenommene Note"></div>`).join("")
+        || `<p class="text-sm text-slate-500 py-2">Keine anstehenden Prüfungen gefunden. Aktiviere "Alle Termine zeigen" oder wähle einen anderen Kalender.</p>`;
+
+      const on = gfList.filter(r => r.on && r.sub);
+      const res = d.subjects.map(s => {
+        const add = on.filter(r => r.sub === s.id);
+        const ex = [...s.exams.filter(e => e.grade != null).map(e => ({ g: e.grade, w: e.weight })), ...add.map(r => ({ g: r.g, w: r.w }))];
+        const W = ex.reduce((a, e) => a + e.w, 0);
+        return { s, cur: gAvg(s), fc: W ? ex.reduce((a, e) => a + e.g * e.w, 0) / W : null, n: add.length };
+      }).filter(x => x.fc != null);
+      const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+      const oc = mean(res.filter(x => x.cur != null).map(x => x.cur)), of = mean(res.map(x => x.fc));
+      const dl = (a, b) => a == null || b == null ? "" : ((b - a) >= 0 ? "+" : "") + (b - a).toFixed(2);
+      const dc = (a, b) => a == null || b == null ? "" : b >= a ? "text-emerald-400" : "text-rose-400";
+      const aff = res.filter(x => x.n > 0).sort((a, b) => (a.fc - a.cur) - (b.fc - b.cur));
+      const out = `<div class="rounded-xl bg-slate-950/60 border border-slate-800 p-4 space-y-2">
+        <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1"><div><div class="text-xs text-slate-400">Gesamt-Ø aktuell</div><div class="text-xl font-semibold tabular-nums">${gFmt(oc)}</div></div>
+        <div><div class="text-xs text-slate-400">Prognose</div><div class="text-xl font-semibold tabular-nums ${gColor(of)}">${gFmt(of)} <span class="text-sm ${dc(oc, of)}">${dl(oc, of)}</span></div></div></div>
+        ${aff.map(x => `<div class="flex items-center gap-3 text-sm border-t border-slate-800 pt-1.5"><span class="flex-1 truncate">${gEsc(x.s.name)} <span class="text-xs text-slate-500">(${x.n} Prüf.)</span></span><span class="tabular-nums text-slate-400">${gFmt(x.cur)}</span><span class="text-slate-500">→</span><span class="tabular-nums font-semibold ${gColor(x.fc)}">${gFmt(x.fc)}</span><span class="w-14 text-right tabular-nums ${dc(x.cur, x.fc)}">${dl(x.cur, x.fc)}</span></div>`).join("")}
+        ${aff.length ? "" : `<p class="text-xs text-slate-500">Hake oben Prüfungen an und wähle ein Fach, dann erscheint die Prognose.</p>`}</div>`;
+      box.innerHTML = head + `<div class="max-h-72 overflow-y-auto">${rowsHtml}</div>` + out;
+    }
+    function gradeForecastCard(d) {
+      return `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3"><div><div class="text-sm font-medium text-teal-300">Prognose: Was wäre wenn?</div>
+        <p class="text-xs text-slate-400">Anstehende Prüfungen aus deinen Noten und dem Kalender. Hake an, was zählt, wähle das Fach und trage die angenommene Note ein (Gewicht in der kleinen Zahl).</p></div><div id="gf-card" class="space-y-3"></div></div>`;
+    }
+    function gradeRankCard(d) {
+      const r = d.subjects.map(s => ({ s, a: gAvg(s), c: gClassAvg(s) })).filter(x => x.a != null && x.c != null).map(x => ({ ...x, df: x.a - x.c })).sort((x, y) => y.df - x.df);
+      if (!r.length) return "";
+      const max = Math.max(0.5, ...r.map(x => Math.abs(x.df)));
+      return `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-2"><div class="text-sm font-medium text-teal-300">Rangliste: Abstand zur Klasse</div>
+        <p class="text-xs text-slate-400">Mein Ø minus Klassen-Ø. Grün (rechts): besser als die Klasse, rot (links): schlechter.</p>
+        ${r.map((x, i) => { const w = Math.abs(x.df) / max * 50, pos = x.df >= 0; return `<div class="flex items-center gap-3 text-sm"><span class="w-5 text-slate-500">${i + 1}</span><span class="w-36 sm:w-44 truncate">${gEsc(x.s.name)}</span>
+          <div class="relative flex-1 h-2.5 rounded bg-slate-800"><div class="absolute inset-y-0 left-1/2 w-px bg-slate-600"></div><div class="absolute inset-y-0 rounded ${pos ? "bg-emerald-500" : "bg-rose-500"}" style="${pos ? "left:50%" : "right:50%"};width:${w}%"></div></div>
+          <span class="w-14 text-right tabular-nums ${pos ? "text-emerald-400" : "text-rose-400"}">${pos ? "+" : ""}${x.df.toFixed(2)}</span><span class="hidden sm:inline w-24 text-right text-xs text-slate-500">${x.a.toFixed(2)} / ${x.c.toFixed(2)}</span></div>`; }).join("")}</div>`;
+    }
+
     function gradeOverviewCard(d) {
       const n = d.subjects.filter(s => gAvg(s) != null).length;
       if (!n) return "";
@@ -1458,10 +1565,11 @@
           <span class="text-slate-400">Gewicht der nächsten Prüfung</span><input id="gc-w" value="1" inputmode="decimal" oninput="gradeCalc()" class="w-14 rounded bg-slate-950 border border-slate-700 px-2 py-1 text-slate-100"></div>
         <p id="gc-out" class="text-sm text-slate-200"></p></div>`;
 
-      app.innerHTML = `<div class="space-y-5 max-w-3xl">${cards}${gradeOverviewCard(d)}${pendCard}<div class="space-y-3">${subs}</div>
+      app.innerHTML = `<div class="space-y-5 max-w-3xl">${cards}${gradeOverviewCard(d)}${gradeRankCard(d)}${gradeForecastCard(d)}${pendCard}<div class="space-y-3">${subs}</div>
         <button onclick="gradeAddSubject()" class="px-3 py-1.5 rounded-lg border border-slate-700 text-sm text-slate-300 hover:bg-slate-800">+ Fach hinzufügen</button>${calc}</div>`;
       gradeCalc();
       gradeCharts(d);
+      gfRender();
     }
 
     function renderStart() {
