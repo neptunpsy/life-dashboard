@@ -1,7 +1,14 @@
-name: Garmin Sync Test
+name: Garmin Sync
 
 on:
+  schedule:
+    - cron: "0 */3 * * *"
   workflow_dispatch:
+    inputs:
+      tage:
+        description: "Anzahl Tage zurueck (z. B. 84 fuer Initial-Import, 2 fuer laufenden Sync)"
+        required: false
+        default: "2"
 
 jobs:
   sync:
@@ -26,4 +33,5 @@ jobs:
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
           GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}
           GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+          SYNC_TAGE: ${{ github.event.inputs.tage || '2' }}
         run: python garmin_sync.py
