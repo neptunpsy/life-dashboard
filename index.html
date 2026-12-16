@@ -2758,11 +2758,48 @@
       return score;
     }
 
+// FIXED_WEEKLY_PLAN_START
+    function fixedWeeklyPlansForRange(existingPlans, startDate, endDate, now = new Date()) {
+      const out = [];
+      for (let ms = Date.parse(startDate + "T00:00:00Z"), endMs = Date.parse(endDate + "T00:00:00Z"); ms <= endMs; ms += DAY) {
+        const dt = new Date(ms);
+        const dateStr = dt.toISOString().slice(0, 10);
+        const dow = dt.getUTCDay(); // 0=So, 1=Mo, 2=Di, 3=Mi, 4=Do, 5=Fr, 6=Sa
+        let slot = null;
+        if (dow === 1 || dow === 4) {
+          slot = { sport: "run", title: "Laufen (Wochenplan)" };
+        } else if (dow === 2 || dow === 6) {
+          slot = { sport: "bike", title: "Velo (Wochenplan)" };
+        }
+        if (!slot) continue;
+
+        const alreadyPlanned = existingPlans.some(pl => pl.date === dateStr && pl.sport === slot.sport);
+        if (alreadyPlanned) continue;
+
+        const endOfDay = new Date(Date.parse(dateStr + "T23:59:59"));
+        out.push({
+          key: dateStr + "|fixplan:" + slot.sport,
+          cal: "Wochenplan",
+          title: slot.title,
+          date: dateStr,
+          sport: slot.sport,
+          min: null,
+          s: new Date(Date.parse(dateStr + "T18:00:00")),
+          ended: endOfDay <= now,
+          fixedPlan: true
+        });
+      }
+      return out;
+    }
+// FIXED_WEEKLY_PLAN_END
+
     // Disziplin (0-100): 50 % Erfuellung, 25 % Umfang, 25 % Konstanz (letzte 28 Tage)
     function disziplin(p, plans, today) {
       const from = addDays(today, -28);
       const rf = readLocal("training_reflexion", {}) || {};
-      const win = plans.filter(x => x.date >= from && x.date <= today);
+      const calWin = plans.filter(x => x.date >= from && x.date <= today);
+      const fixedWin = fixedWeeklyPlansForRange(calWin, from, today);
+      const win = [...calWin, ...fixedWin].sort((a, b) => a.s - b.s);
       const used = new Set();
 
       for (const pl of win) {
@@ -2862,7 +2899,7 @@
     function disCard(dz) {
       const rows = dz.pending.map(reflRow).join("");
       const hint = dz.pastN === 0 && dz.extraDone === 0
-        ? note("Im Privatkalender sind keine vergangenen Trainingstermine erkannt (Titel mit Lauf, Rad, Schwimmen, Kraft, Workout …).")
+        ? note("Keine vergangenen Trainingstermine im Privatkalender oder Wochenplan (Mo/Do Laufen, Di/Sa Velo) erkannt.")
         : "";
       const erfTip = dz.pastN
         ? `Erfüllung (50 %): erledigt ${fmtDe(dz.done, dz.done % 1 ? 1 : 0)} von ${dz.pastN} geplant` + (dz.extraDone ? ` (+${dz.extraDone} ungeplant in Garmin)` : "")
@@ -2876,7 +2913,7 @@
           ${bar("Konstanz", dz.kon, "", konTip)}
         </div>
         ${rows ? `<div class="space-y-2"><p class="text-sm font-medium text-slate-200">Offene Reflexion</p>${rows}</div>` : ""}`;
-      return card("Disziplin", "Erfüllung 50 %, Umfang 25 %, Konstanz 25 %. Geplant ist, was im Kalender steht, erledigt, was Garmin aufzeichnet oder du bestätigst.", inner,
+      return card("Disziplin", "Erfüllung 50 %, Umfang 25 %, Konstanz 25 %. Geplant ist der Kalender sowie zusätzlich Mo/Do Laufen und Di/Sa Velo (Schwimmen, Kraft & Ruhe wie bisher).", inner,
         dz.pending.length ? `<span class="text-xs px-2 py-0.5 rounded-full border border-amber-500/50 text-amber-300">${dz.pending.length} offen</span>` : "");
     }
 
