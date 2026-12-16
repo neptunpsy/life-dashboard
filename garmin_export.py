@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 
 from garminconnect import Garmin
 
-TAGE = int(os.environ.get("SYNC_TAGE", "2"))        # so viele Tage zurueck (84 = 12 Wochen, dauert ca. 3 bis 5 Minuten)
+TAGE = int(os.environ.get("SYNC_TAGE", "84") or 84)   # Tage zurueck (84 = 12 Wochen); per Umgebungsvariable SYNC_TAGE aenderbar
 ICS_URL = ""       # optional: geheime iCal-Adresse deines Google Kalenders (in Anfuehrungszeichen)
 KALENDER_TAGE = 14 # so viele Tage voraus aus dem Kalender
 STORE = os.path.expanduser("~/.garminconnect")
@@ -51,6 +51,15 @@ def sicher(fn, *a):
         return None
 
 
+def zahl(v, minimum=0):
+    """Gibt v als ganze Zahl zurueck, sonst None (auch bei Platzhaltern wie -1)."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return round(v) if v >= minimum else None
+
+
 def sport(key):
     k = (key or "").lower()
     if "swim" in k: return "swim"
@@ -85,6 +94,11 @@ def aktivitaeten(api, start, ende):
             "avg_power": round(x.get("avgPower") or 0) or None,
             "np": round(x.get("normPower") or 0) or None,
             "load": round(x.get("activityTrainingLoad") or 0) or None,
+            "id": x.get("activityId"),
+            "max_hr": round(x.get("maxHR") or 0) or None,
+            "max_power": round(x.get("maxPower") or 0) or None,
+            "kalorien": round(x.get("calories") or 0) or None,
+            "hoehenmeter_m": round(x.get("elevationGain") or 0) or None,
             "zonen": zonen(api, x.get("activityId")),
         })
     return sorted(out, key=lambda a: a["datum"])
@@ -95,12 +109,18 @@ def taeglich(api, tag):
     schlaf = sicher(api.get_sleep_data, d) or {}
     stats = sicher(api.get_stats, d) or {}
     hrv = sicher(api.get_hrv_data, d) or {}
-    s = (schlaf.get("dailySleepDTO") or {}).get("sleepTimeSeconds")
+    dto = schlaf.get("dailySleepDTO") or {}
+    s = dto.get("sleepTimeSeconds")
+    score = ((dto.get("sleepScores") or {}).get("overall") or {}).get("value")
     return {
         "datum": d,
         "schlaf_h": round(s / 3600, 1) if s else None,
+        "schlaf_score": zahl(score),
         "ruhepuls": stats.get("restingHeartRate"),
         "hrv": (hrv.get("hrvSummary") or {}).get("lastNightAvg"),
+        "bb_max": zahl(stats.get("bodyBatteryHighestValue")),
+        "stress": zahl(stats.get("averageStressLevel")),
+        "schritte": zahl(stats.get("totalSteps")),
     }
 
 

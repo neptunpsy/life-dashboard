@@ -41,70 +41,18 @@
 
   <main id="app" class="max-w-6xl mx-auto px-4 py-6 space-y-6">
 </main>
-<!-- ALL_THREE_PATCH_START -->
-<section id="garmin-tab-panel" class="g2-wrap hidden" data-garmin-panel="true" aria-label="Garmin">
-  <div class="g2-topbar">
-    <div class="g2-title-row">
-      <h2 class="g2-title">Garmin</h2>
-      <span id="g2-meta" class="g2-meta"></span>
+<!-- GARMIN_V2_START -->
+<section id="garmin-tab-panel" class="hidden max-w-6xl mx-auto px-4 py-6 space-y-4" aria-label="Garmin">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-semibold">Garmin</h2>
+      <p id="ga-meta" class="text-xs text-slate-400"></p>
     </div>
-    <div class="g2-ranges" role="group" aria-label="Zeitraum">
-      <button type="button" class="g2-range" data-days="7">7 Tage</button>
-      <button type="button" class="g2-range" data-days="30">30 Tage</button>
-      <button type="button" class="g2-range is-active" data-days="90">3 Monate</button>
-      <button type="button" class="g2-range" data-days="365">1 Jahr</button>
-      <button type="button" class="g2-range" data-days="all">Alltime</button>
-    </div>
+    <div id="ga-ranges" class="flex flex-wrap gap-1.5"></div>
   </div>
-
-  <div class="g2-grid">
-    <div class="g2-col">
-      <article class="g2-card">
-        <div class="g2-card-head">
-          <span class="g2-eyebrow">HEUTE</span>
-          <span id="g2-today-date" class="g2-meta"></span>
-        </div>
-        <div id="g2-today-body" class="g2-today-list"></div>
-      </article>
-
-      <article class="g2-card">
-        <div class="g2-card-head">
-          <span class="g2-eyebrow">BELASTUNG</span>
-          <span id="g2-acwr" class="g2-pill"></span>
-        </div>
-        <div id="g2-load-squares" class="g2-squares"></div>
-      </article>
-
-      <article class="g2-card">
-        <div class="g2-card-head">
-          <span class="g2-eyebrow">LETZTE AKTIVITÄTEN</span>
-          <span id="g2-act-meta" class="g2-meta"></span>
-        </div>
-        <div id="g2-act-list" class="g2-act-list"></div>
-      </article>
-    </div>
-
-    <div class="g2-col">
-      <article class="g2-card">
-        <div class="g2-card-head">
-          <span class="g2-eyebrow">SCHLAF</span>
-          <span id="g2-sleep-head" class="g2-meta"></span>
-        </div>
-        <div class="g2-goal-note">Ziellinie: 8,0 h</div>
-        <div id="g2-sleep-squares" class="g2-squares"></div>
-      </article>
-
-      <article class="g2-card">
-        <div class="g2-card-head">
-          <span class="g2-eyebrow">HRV &amp; RUHEPULS</span>
-          <span id="g2-hrv-rhr-head" class="g2-meta"></span>
-        </div>
-        <div id="g2-hrv-band-chart" class="g2-band-box"></div>
-      </article>
-    </div>
-  </div>
+  <div id="ga-body" class="space-y-4"></div>
 </section>
-<!-- ALL_THREE_PATCH_END -->
+<!-- GARMIN_V2_END -->
 
 
 
@@ -2193,334 +2141,505 @@
 
 
 
-<!-- ALL_THREE_PATCH_START -->
+<!-- GARMIN_V2_START -->
 <style>
-  .g2-wrap.hidden { display: none !important; }
-  .g2-wrap {
-    max-width: 72rem;
-    margin: 24px auto;
-    padding: 16px;
-    border-radius: 14px;
-    background: linear-gradient(180deg, rgba(11, 22, 40, 0.94) 0%, rgba(7, 15, 29, 0.98) 100%);
-    border: 1px solid rgba(56, 189, 248, 0.18);
-    color: #e2e8f0;
-  }
-  .g2-topbar {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 10px; padding-bottom: 12px; margin-bottom: 14px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-  }
-  .g2-title-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-  .g2-title { margin: 0; font-size: 1.2rem; font-weight: 700; color: #f8fafc; }
-  .g2-meta { font-size: 0.78rem; color: #94a3b8; }
-  .g2-ranges { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-  .g2-range {
-    padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.25);
-    background: rgba(15, 29, 53, 0.8); color: #cbd5e1; font-size: 0.78rem; font-weight: 600; cursor: pointer;
-  }
-  .g2-range.is-active { background: #0ea5e9; border-color: #38bdf8; color: #04111e; }
-  .g2-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
-  @media (min-width: 900px) { .g2-grid { grid-template-columns: 1.05fr 0.95fr; align-items: start; } }
-  .g2-col { display: flex; flex-direction: column; gap: 14px; }
-  .g2-card { padding: 14px; border-radius: 12px; background: rgba(13, 27, 49, 0.85); border: 1px solid rgba(148, 163, 184, 0.14); }
-  .g2-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-  .g2-eyebrow { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: #38bdf8; }
-  .g2-pill { font-size: 0.76rem; padding: 2px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.14); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.28); }
-  .g2-today-list { display: flex; flex-direction: column; gap: 7px; }
-  .g2-hero-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 2px; }
-  .g2-hero-box { padding: 9px 10px; border-radius: 9px; background: rgba(7, 17, 33, 0.82); border: 1px solid rgba(56, 189, 248, 0.16); }
-  .g2-hero-lbl { font-size: 0.72rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; }
-  .g2-hero-val { margin-top: 2px; font-size: 1.05rem; font-weight: 700; color: #f8fafc; display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-  .g2-kv-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 8px; background: rgba(7, 17, 33, 0.65); font-size: 0.88rem; }
-  .g2-kv-label { color: #94a3b8; }
-  .g2-kv-right { display: flex; align-items: baseline; gap: 8px; text-align: right; }
-  .g2-kv-val { font-weight: 700; color: #f8fafc; }
-  .g2-delta { font-size: 0.76rem; color: #94a3b8; }
-  .g2-delta.pos { color: #34d399; }
-  .g2-delta.neg { color: #fbbf24; }
-  .g2-goal-note { font-size: 0.75rem; color: #7dd3fc; margin-bottom: 8px; }
-  .g2-squares { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; max-height: 270px; overflow-y: auto; padding-right: 2px; }
-  .g2-sq { padding: 8px 6px; border-radius: 9px; background: rgba(7, 17, 33, 0.78); border: 1px solid rgba(148, 163, 184, 0.16); text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-  .g2-sq-top { font-size: 0.7rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
-  .g2-sq-num { font-size: 1.08rem; font-weight: 800; color: #f8fafc; font-variant-numeric: tabular-nums; line-height: 1.15; }
-  .g2-sq-num.load { color: #38bdf8; }
-  .g2-sq-num.sleep-ok { color: #2dd4bf; }
-  .g2-sq-num.sleep-low { color: #fbbf24; }
-  .g2-sq-sub { font-size: 0.7rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
-  .g2-band-box { padding: 8px; border-radius: 9px; background: rgba(7, 17, 33, 0.75); border: 1px solid rgba(148, 163, 184, 0.14); }
-  .g2-band-legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 0.72rem; color: #94a3b8; margin-top: 6px; }
-  .g2-act-list { display: flex; flex-direction: column; gap: 8px; }
-  .g2-act { padding: 9px 11px; border-radius: 9px; background: rgba(7, 17, 33, 0.72); border: 1px solid rgba(148, 163, 184, 0.16); cursor: pointer; }
-  .g2-act:hover { border-color: rgba(56, 189, 248, 0.45); }
-  .g2-act-top { display: flex; justify-content: space-between; gap: 8px; font-size: 0.86rem; font-weight: 600; color: #f1f5f9; }
-  .g2-act-sub { margin-top: 3px; font-size: 0.77rem; color: #94a3b8; }
-  .g2-act-more { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(148, 163, 184, 0.25); font-size: 0.77rem; color: #cbd5e1; line-height: 1.5; }
-  .g2-act.is-open .g2-act-more { display: block; }
-  .g2-act-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 6px; margin-top: 6px; }
-  .g2-act-stat { padding: 5px 7px; border-radius: 6px; background: rgba(15, 29, 53, 0.75); font-size: 0.73rem; }
-  .g2-act-stat span { color: #94a3b8; display: block; font-size: 0.68rem; }
-  .g2-act-stat strong { color: #f8fafc; font-weight: 600; }
+  .ga-sum { list-style: none; }
+  .ga-sum::-webkit-details-marker { display: none; }
 </style>
 <script>
   (function () {
+    // ---------- Einstellungen ----------
+    const SCHLAF_ZIEL = 8;                 // Stunden
+    const SCHRITTE_ZIEL = 10000;
+    const ZONEN_GEWICHT = [1, 2, 3, 5, 8]; // Gewicht pro Minute in Z1..Z5 (nur Rohwert, wird an Garmin-Load kalibriert)
+    const DAY = 864e5;
+    const RANGES = [[7, "7 Tage"], [30, "30 Tage"], [90, "3 Monate"], [365, "1 Jahr"], ["all", "Alltime"]];
+    const GRID = "#334155", TICK = "#94a3b8";
+
     let rangeSpec = 90;
-    let cachedBody = null;
-    const openActIds = new Set();
+    let actLimit = 15;
+    let cachedBody = null, cachedTs = null, prepCache = null, bgFetched = false;
+    const charts = {};
+    const openActs = new Set();
 
-    function readBodyLocal() {
-      const raw = readLocal("body", null);
-      if (raw) return raw.body || raw;
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k) continue;
-        try {
-          const parsed = JSON.parse(localStorage.getItem(k));
-          if (parsed && (parsed.body || parsed.taeglich || parsed.aktivitaeten)) {
-            return parsed.body || parsed;
-          }
-        } catch (_) {}
-      }
-      return null;
+    // ---------- Helfer ----------
+    function num(v) {
+      const n = typeof v === "number" ? v : (v == null || v === "" ? NaN : Number(v));
+      return Number.isFinite(n) ? n : null;
     }
-
-    async function fetchBodyData() {
-      const localVal = readBodyLocal();
-      if (localVal) cachedBody = localVal;
-      if (typeof Store !== "undefined" && Store && typeof Store.get === "function") {
-        try {
-          const res = await Store.get("body", localVal);
-          if (res) cachedBody = res.body || res;
-        } catch (_) {}
-      }
-      return cachedBody;
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
-
-    function avg(arr) {
-      const nums = arr.filter((n) => typeof n === "number" && !Number.isNaN(n));
-      if (!nums.length) return null;
-      return nums.reduce((a, b) => a + b, 0) / nums.length;
+    function nums(arr) { return arr.filter(v => typeof v === "number" && Number.isFinite(v)); }
+    function avg(arr) { const n = nums(arr); return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null; }
+    function sd(arr) {
+      const n = nums(arr); if (n.length < 2) return null;
+      const m = avg(n);
+      return Math.sqrt(n.reduce((a, b) => a + (b - m) * (b - m), 0) / (n.length - 1));
     }
-
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
     function fmtDe(n, dec = 1) {
-      if (typeof n !== "number" || Number.isNaN(n)) return "-";
+      if (typeof n !== "number" || !Number.isFinite(n)) return "-";
       return n.toFixed(dec).replace(".", ",");
     }
+    function fmtInt(n) {
+      return (typeof n !== "number" || !Number.isFinite(n)) ? "-" : Math.round(n).toLocaleString("de-CH");
+    }
+    function addDays(d, n) { return new Date(Date.parse(d + "T00:00:00Z") + n * DAY).toISOString().slice(0, 10); }
+    function dmy(d) { return d.slice(8, 10) + "." + d.slice(5, 7) + "."; }
+    function dmyy(d) { return d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4); }
+    function wday(d) { return new Date(d + "T12:00:00Z").toLocaleDateString("de-CH", { weekday: "short", timeZone: "UTC" }); }
+    function todayStr() { return new Date().toLocaleDateString("sv-SE"); }
+    function stamp(e) {
+      return (typeof e === "string" && e.length >= 16) ? e.slice(8, 10) + "." + e.slice(5, 7) + "." + e.slice(0, 4) + " " + e.slice(11, 16) : (e || "-");
+    }
+    // ISO-Woche: Montag der Woche (Schluessel) und Kalenderwoche, ohne Zeitzonen-Fehler
+    function isoWeek(d) {
+      const dt = new Date(d + "T00:00:00Z");
+      const mon = new Date(dt.getTime() - ((dt.getUTCDay() + 6) % 7) * DAY);
+      const thu = new Date(mon.getTime() + 3 * DAY);
+      const kw = Math.floor((thu.getTime() - Date.UTC(thu.getUTCFullYear(), 0, 1)) / DAY / 7) + 1;
+      return { key: mon.toISOString().slice(0, 10), kw };
+    }
+    function dur(min) {
+      if (min == null) return "-";
+      return min >= 60 ? Math.floor(min / 60) + " h " + String(Math.round(min % 60)).padStart(2, "0") + " min" : Math.round(min) + " min";
+    }
+    function sportIcon(s) { return s === "bike" ? "🚴" : s === "run" ? "🏃" : s === "swim" ? "🏊" : "🏅"; }
+    function sportName(s) { return s === "bike" ? "Rad" : s === "run" ? "Lauf" : s === "swim" ? "Schwimmen" : "Sonstiges"; }
+    function rangeLabel() { const r = RANGES.find(x => String(x[0]) === String(rangeSpec)); return r ? r[1] : rangeSpec + " Tage"; }
 
-    function deltaInfo(val, base, invert) {
-      if (typeof val !== "number" || Number.isNaN(val) || typeof base !== "number" || Number.isNaN(base) || base === 0) {
-        return { text: "", cls: "" };
+    // ---------- Daten laden und aufbereiten ----------
+    function getBody() {
+      const ts = String((readTs() || {}).body || "");
+      if (cachedBody && cachedTs === ts) return cachedBody;
+      const raw = readLocal("body", null);
+      cachedBody = raw ? (raw.body || raw) : null;
+      cachedTs = ts;
+      return cachedBody;
+    }
+    function readBodyLocal() { return getBody(); }
+
+    function zonesRaw(z) {
+      if (!Array.isArray(z)) return 0;
+      let s = 0;
+      for (let i = 0; i < 5; i++) s += ((num(z[i]) || 0) / 60) * ZONEN_GEWICHT[i];
+      return s;
+    }
+
+    // Eigener Load nur als Ersatz, wenn Garmin keinen liefert. Der Faktor wird pro Sportart
+    // an Einheiten kalibriert, die beides haben (Garmin-Load und Zonen/Dauer).
+    function buildLoadModel(acts) {
+      const mk = () => ({ gz: 0, r: 0, gm: 0, m: 0, n: 0 });
+      const all = mk(), per = {};
+      for (const a of acts) {
+        if (!(a.load > 0)) continue;
+        const p = per[a.sport] || (per[a.sport] = mk());
+        const r = zonesRaw(a.zonen);
+        for (const t of [all, p]) {
+          t.n++;
+          if (r > 0) { t.gz += a.load; t.r += r; }
+          if (a.dauer_min > 0) { t.gm += a.load; t.m += a.dauer_min; }
+        }
       }
-      const pct = ((val - base) / Math.abs(base)) * 100;
-      if (Math.abs(pct) < 3) return { text: "· ~Ø", cls: "" };
-      const up = pct > 0;
-      const good = invert ? !up : up;
+      const fin = t => ({ k: t.r > 0 ? t.gz / t.r : null, pm: t.m > 0 ? t.gm / t.m : null, n: t.n });
+      const model = { all: fin(all), per: {} };
+      for (const s of Object.keys(per)) model.per[s] = fin(per[s]);
+      return model;
+    }
+    function estimateLoad(a, model) {
+      if (a.load > 0) return { v: a.load, est: false };
+      const ms = model.per[a.sport], useS = ms && ms.n >= 3;
+      const k = (useS && ms.k) ? ms.k : model.all.k;
+      const pm = (useS && ms.pm) ? ms.pm : model.all.pm;
+      const raw = zonesRaw(a.zonen);
+      if (raw > 0) return { v: Math.round(raw * (k || 1)), est: true };
+      if (a.dauer_min > 0 && pm) return { v: Math.round(a.dauer_min * pm), est: true };
+      return { v: 0, est: true, none: true };
+    }
+
+    function prep() {
+      const body = getBody();
+      if (!body) return null;
+      if (prepCache && prepCache.body === body) return prepCache;
+      const days = (Array.isArray(body.taeglich) ? body.taeglich : [])
+        .filter(d => d && typeof d.datum === "string" && d.datum.length >= 10)
+        .map(d => {
+          const stress = num(d.stress);
+          return {
+            datum: d.datum.slice(0, 10),
+            schlaf_h: num(d.schlaf_h), schlaf_score: num(d.schlaf_score), hrv: num(d.hrv), ruhepuls: num(d.ruhepuls),
+            bb_max: num(d.bb_max), stress: stress != null && stress < 0 ? null : stress, schritte: num(d.schritte)
+          };
+        })
+        .sort((a, b) => a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0);
+      const acts = (Array.isArray(body.aktivitaeten) ? body.aktivitaeten : [])
+        .filter(a => a && typeof a.datum === "string" && a.datum.length >= 10)
+        .map(a => ({
+          id: a.id != null ? String(a.id) : null,
+          datum: a.datum.slice(0, 10), sport: a.sport || "other", name: a.name || "",
+          dauer_min: num(a.dauer_min), distanz_m: num(a.distanz_m), avg_hr: num(a.avg_hr), max_hr: num(a.max_hr != null ? a.max_hr : a.hr_max),
+          avg_power: num(a.avg_power), np: num(a.np), max_power: num(a.max_power), load: num(a.load),
+          kalorien: num(a.kalorien != null ? a.kalorien : a.calories), hoehe: num(a.hoehenmeter_m != null ? a.hoehenmeter_m : a.ascent_m),
+          zonen: Array.isArray(a.zonen) ? a.zonen.map(num) : null
+        }))
+        .sort((a, b) => a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0);
+      const model = buildLoadModel(acts);
+      const loadByDay = new Map();
+      for (const a of acts) {
+        a.ld = estimateLoad(a, model);
+        loadByDay.set(a.datum, (loadByDay.get(a.datum) || 0) + a.ld.v);
+      }
+      prepCache = { body, days, acts, model, loadByDay, recs: null };
+      return prepCache;
+    }
+
+    function dayLoad(p, d) { return p.loadByDay.get(d) || 0; }
+    function loadsBack(p, end, n) { const o = []; for (let i = n - 1; i >= 0; i--) o.push(dayLoad(p, addDays(end, -i))); return o; }
+
+    // Load-Kennzahlen zum letzten Datum: Woche, Akut/Chronisch, Load-Score (0-100; 50 = normale Woche)
+    function loadStats(p, last, first) {
+      const a7 = loadsBack(p, last, 7), a28 = loadsBack(p, last, 28);
+      const sum7 = a7.reduce((x, y) => x + y, 0);
+      const m7 = sum7 / 7, m28 = a28.reduce((x, y) => x + y, 0) / 28;
+      const span = Math.round((Date.parse(last + "T00:00:00Z") - Date.parse(first + "T00:00:00Z")) / DAY) + 1;
+      const acwr = (span >= 28 && m28 > 0) ? m7 / m28 : null;
+      const weeks = [];
+      for (let k = 1; k <= 8; k++) {
+        const end = addDays(last, -7 * k);
+        if (addDays(end, -6) < first) break;
+        weeks.push(loadsBack(p, end, 7).reduce((x, y) => x + y, 0));
+      }
+      const base = weeks.length >= 2 ? avg(weeks) : null;
+      const score = (base && base > 0) ? clamp(Math.round(50 * sum7 / base), 0, 100) : null;
+      return { sum7, acwr, score };
+    }
+
+    // Erholung (0-100): jeder Wert gegen die eigene Baseline der letzten 28 Tage
+    function recovery(p, idx) {
+      const days = p.days, t = days[idx];
+      const prev = days.slice(Math.max(0, idx - 28), idx);
+      if (prev.length < 14) return null;
+      const comps = [];
+      const zs = (v, key, invert) => {
+        if (v == null) return null;
+        const base = nums(prev.map(d => d[key]));
+        if (base.length < 14) return null;
+        const m = avg(base), s = Math.max(sd(base) || 0, Math.abs(m) * 0.05, 1);
+        let z = clamp((v - m) / s, -2, 2);
+        if (invert) z = -z;
+        return Math.round(50 + 25 * z);
+      };
+      const add = (k, w, s) => { if (s != null) comps.push({ k, w, s }); };
+      add("HRV", 35, zs(t.hrv, "hrv", false));
+      add("Ruhepuls", 20, zs(t.ruhepuls, "ruhepuls", true));
+      // Schlaf: Garmin-Score; nur wenn er fehlt, intern aus der Dauer geschaetzt (wird nie angezeigt)
+      const sl = t.schlaf_score != null ? t.schlaf_score : (t.schlaf_h != null ? Math.min(100, Math.round(t.schlaf_h / SCHLAF_ZIEL * 100)) : null);
+      add("Schlaf", 25, sl);
+      const yd = addDays(t.datum, -1), y = (days[idx - 1] && days[idx - 1].datum === yd) ? days[idx - 1] : null;
+      if (y) add("Stress", 10, zs(y.stress, "stress", true));
+      if (p.acts.length) {
+        const ls = loadsBack(p, addDays(t.datum, -1), 28);
+        const lm = avg(ls), ls_sd = Math.max(sd(ls) || 0, lm * 0.05, 1);
+        const z = clamp((dayLoad(p, yd) - lm) / ls_sd, -2, 2);
+        add("Load", 10, Math.round(50 - 25 * z));
+      }
+      if (comps.length < 2) return null;
+      const wsum = comps.reduce((a, c) => a + c.w, 0);
+      return { score: Math.round(comps.reduce((a, c) => a + c.s * c.w, 0) / wsum), parts: comps.map(c => c.k) };
+    }
+    function recs(p) { return p.recs || (p.recs = p.days.map((_, i) => recovery(p, i))); }
+
+    function pickToday(days) {
+      for (let i = days.length - 1; i >= 0; i--) { const d = days[i]; if (d.schlaf_h != null || d.hrv != null || d.ruhepuls != null) return i; }
+      for (let i = days.length - 1; i >= 0; i--) { const d = days[i]; if (["schlaf_score", "bb_max", "stress", "schritte"].some(k => d[k] != null)) return i; }
+      return days.length - 1;
+    }
+
+    // ---------- HTML-Bausteine ----------
+    function card(title, sub, inner, right) {
+      return `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-4 md:p-5 space-y-3">
+        <div class="flex items-start justify-between gap-3"><div><h3 class="text-sm font-medium text-teal-300">${title}</h3>${sub ? `<p class="text-xs text-slate-400 mt-0.5">${sub}</p>` : ""}</div>${right || ""}</div>${inner}</div>`;
+    }
+    function chartBox(id) { return `<div class="relative h-52"><canvas id="${id}"></canvas></div>`; }
+    function note(t) { return `<p class="text-sm text-slate-400">${t}</p>`; }
+    function missingNote(p, key) {
+      return p.days.some(d => d[key] != null) ? "Keine Werte im Zeitraum." : "Noch nicht in den Daten. Erscheint nach dem nächsten Sync mit dem aktualisierten Export.";
+    }
+    function deltaHtml(v, base, dec, up, isInt) {
+      if (v == null || base == null) return "";
+      const diff = v - base, f = Math.pow(10, dec);
+      if (Math.round(Math.abs(diff) * f) === 0) return `<span class="text-slate-400">wie Ø 28 Tage</span>`;
+      const better = up === 0 ? null : diff * up > 0;
+      const cls = better === null ? "text-slate-300" : better ? "text-emerald-400" : "text-amber-400";
+      const txt = isInt ? fmtInt(Math.abs(diff)) : fmtDe(Math.abs(diff), dec);
+      return `<span class="${cls}">${diff > 0 ? "▲ +" : "▼ −"}${txt}</span> <span class="text-slate-500">vs. Ø 28 Tage</span>`;
+    }
+    function tile(label, val, sub, delta) {
+      return `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+        <div class="text-xs text-slate-400">${label}</div>
+        <div class="text-xl font-semibold tabular-nums mt-0.5">${val}</div>
+        <div class="text-[11px] leading-snug mt-0.5">${delta || ""}</div>${sub ? `<div class="text-[11px] text-slate-400">${sub}</div>` : ""}</div>`;
+    }
+    function zonesBar(z) {
+      if (!Array.isArray(z) || z.length < 5) return "";
+      const tot = z.slice(0, 5).reduce((a, b) => a + (b || 0), 0);
+      if (!(tot > 0)) return "";
+      const col = ["bg-slate-500", "bg-teal-600", "bg-emerald-400", "bg-amber-400", "bg-rose-500"];
+      return `<div><div class="flex h-2.5 rounded-full overflow-hidden bg-slate-800">${z.slice(0, 5).map((s, i) => s > 0 ? `<div class="${col[i]}" style="width:${(s / tot * 100).toFixed(1)}%"></div>` : "").join("")}</div>
+        <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400 mt-1.5">${z.slice(0, 5).map((s, i) => `<span><span class="inline-block w-2 h-2 rounded-full ${col[i]} mr-1"></span>Z${i + 1} ${s >= 60 ? Math.round(s / 60) + " min" : (s > 0 ? "<1 min" : "0")}</span>`).join("")}</div></div>`;
+    }
+    function pace(a) {
+      if (!a.distanz_m || !a.dauer_min) return null;
+      const km = a.distanz_m / 1000;
+      const mmss = sec => { const s = Math.round(sec); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+      if (a.sport === "run") return mmss(a.dauer_min * 60 / km) + " min/km";
+      if (a.sport === "swim") return mmss(a.dauer_min * 60 / (a.distanz_m / 100)) + " min/100 m";
+      return fmtDe(km / (a.dauer_min / 60), 1) + " km/h";
+    }
+    function actRow(a) {
+      const key = a.id || (a.datum + "_" + a.name + "_" + (a.dauer_min || 0));
+      const ld = a.ld.none ? "" : (a.ld.est ? "~" : "") + a.ld.v;
+      const dist = a.distanz_m ? fmtDe(a.distanz_m / 1000, 1) + " km, " : "";
+      const stats = [
+        ["Sportart", sportName(a.sport)], ["Dauer", dur(a.dauer_min)], ["Distanz", a.distanz_m ? fmtDe(a.distanz_m / 1000, 2) + " km" : null],
+        ["Tempo", pace(a)], ["Ø Herzfrequenz", a.avg_hr != null ? a.avg_hr + " bpm" : null], ["Max. Herzfrequenz", a.max_hr != null ? a.max_hr + " bpm" : null],
+        ["Ø Leistung", a.avg_power != null ? a.avg_power + " W" : null], ["Normalized Power", a.np != null ? a.np + " W" : null],
+        ["Max. Leistung", a.max_power != null ? a.max_power + " W" : null],
+        ["Load", ld ? ld + (a.ld.est ? " (geschätzt)" : "") : null],
+        ["Kalorien", a.kalorien != null ? a.kalorien + " kcal" : null], ["Höhenmeter", a.hoehe != null ? a.hoehe + " m" : null]
+      ].filter(s => s[1] != null);
+      return `<details data-k="${esc(encodeURIComponent(key))}" class="rounded-xl border border-slate-800 bg-slate-950/40" ${openActs.has(key) ? "open" : ""}>
+        <summary class="ga-sum cursor-pointer px-3 py-2.5 flex items-center gap-3">
+          <span class="text-xl">${sportIcon(a.sport)}</span>
+          <span class="min-w-0 flex-1"><span class="block text-sm truncate">${esc(a.name || sportName(a.sport))}</span>
+            <span class="block text-xs text-slate-400">${wday(a.datum)} ${dmy(a.datum)}, ${dur(a.dauer_min)}${a.distanz_m ? ", " + dist.replace(/, $/, "") : ""}</span></span>
+          <span class="text-right shrink-0"><span class="block text-sm font-medium tabular-nums">${ld ? "Load " + ld : ""}</span><span class="block text-xs text-slate-400">${a.avg_hr ? "Ø " + a.avg_hr + " bpm" : ""}</span></span>
+        </summary>
+        <div class="px-3 pb-3 pt-1 space-y-3">
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-2">${stats.map(s => `<div class="rounded-lg bg-slate-900 px-2.5 py-1.5"><div class="text-[11px] text-slate-400">${s[0]}</div><div class="text-sm font-medium tabular-nums">${esc(s[1])}</div></div>`).join("")}</div>
+          ${zonesBar(a.zonen)}
+        </div></details>`;
+    }
+
+    // ---------- Diagramme ----------
+    function destroyCharts() { Object.keys(charts).forEach(k => { try { charts[k].destroy(); } catch (e) {} delete charts[k]; }); }
+    function mk(id, cfg) {
+      const el = document.getElementById(id);
+      if (!el || typeof Chart === "undefined") return;
+      charts[id] = new Chart(el, cfg);
+    }
+    function axes(yExtra, y1Extra) {
+      const s = {
+        x: { ticks: { color: TICK, maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } },
+        y: Object.assign({ ticks: { color: TICK }, grid: { color: GRID } }, yExtra || {})
+      };
+      if (y1Extra) s.y1 = Object.assign({ position: "right", ticks: { color: TICK }, grid: { drawOnChartArea: false } }, y1Extra);
+      return s;
+    }
+    function opts(scales, legend, plugins) {
       return {
-        text: `${up ? "▲" : "▼"} ${pct > 0 ? "+" : ""}${pct.toFixed(0)}%`,
-        cls: good ? "pos" : "neg"
+        responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+        plugins: Object.assign({ legend: { display: !!legend, labels: { color: TICK, boxWidth: 10, filter: it => !!it.text && it.text.charAt(0) !== "_" } } }, plugins || {}),
+        scales
       };
     }
-
-    function sportIcon(sport) {
-      const s = String(sport || "").toLowerCase();
-      if (s.includes("bike") || s.includes("cycl") || s.includes("rad")) return "🚴";
-      if (s.includes("run") || s.includes("lauf")) return "🏃";
-      if (s.includes("swim") || s.includes("schwimm")) return "🏊";
-      return "🏅";
-    }
-
-    function estimatedLoad(act) {
-      if (typeof act.load === "number" && !Number.isNaN(act.load)) return act.load;
-      const z = Array.isArray(act.zonen) ? act.zonen : null;
-      if (z && z.length) {
-        const weights = [1, 2, 3, 5, 8];
-        let sum = 0;
-        for (let i = 0; i < Math.min(z.length, 5); i++) {
-          sum += ((Number(z[i]) || 0) / 60) * weights[i];
-        }
-        return Math.round(sum);
-      }
-      const dur = Number(act.dauer_min) || 0;
-      const s = String(act.sport || "").toLowerCase();
-      const mult = s.includes("swim") ? 1.35 : s.includes("run") ? 1.2 : 1.0;
-      return Math.round(dur * mult);
-    }
-
-    function sleepScore(h) {
-      if (typeof h !== "number" || Number.isNaN(h)) return null;
-      return Math.max(0, Math.min(100, Math.round((h / 8) * 100)));
-    }
-
-    function recoveryScore(latest, bHrv, bRhr) {
-      if (typeof latest.erholung === "number") return Math.round(latest.erholung);
-      let score = 70;
-      if (typeof latest.bb_max === "number") score = latest.bb_max;
-      else if (typeof latest.hrv === "number" && typeof bHrv === "number" && bHrv > 0) {
-        score = Math.max(20, Math.min(100, Math.round(70 + ((latest.hrv - bHrv) / bHrv) * 80)));
-      }
-      if (typeof latest.ruhepuls === "number" && typeof bRhr === "number" && bRhr > 0) {
-        const rhrAdj = Math.round(((bRhr - latest.ruhepuls) / bRhr) * 35);
-        score = Math.max(15, Math.min(100, score + rhrAdj));
-      }
-      return score;
-    }
-
-    function rangeLabel() {
-      if (rangeSpec === "all") return "Alltime";
-      if (rangeSpec === 7) return "7 Tage";
-      if (rangeSpec === 30) return "30 Tage";
-      if (rangeSpec === 90) return "3 Monate";
-      if (rangeSpec === 365) return "1 Jahr";
-      return `${rangeSpec} Tage`;
-    }
-
-    function sliceByRange(days) {
-      if (rangeSpec === "all") return days;
-      return days.slice(-(Number(rangeSpec) || 90));
-    }
-
-    function smoothSeries(pts, key, winSize) {
-      if (!winSize || winSize <= 1) {
-        return pts.map((p) => (typeof p[key] === "number" && !Number.isNaN(p[key])) ? Number(p[key]) : null);
-      }
-      const half = Math.floor(winSize / 2);
-      return pts.map((p, idx) => {
-        const cur = (typeof p[key] === "number" && !Number.isNaN(p[key])) ? Number(p[key]) : null;
-        const start = Math.max(0, idx - half);
-        const end = Math.min(pts.length, idx + half + 1);
-        const bucket = [];
-        for (let i = start; i < end; i++) {
-          const v = pts[i][key];
-          if (typeof v === "number" && !Number.isNaN(v)) bucket.push(Number(v));
-        }
-        if (!bucket.length) return cur;
-        const m = bucket.reduce((a, b) => a + b, 0) / bucket.length;
-        return cur != null ? (m * 0.75 + cur * 0.25) : m;
+    // Werte ueber alle Tage, 7-Tage-Schnitt rueckwaerts (auch am Rand des Zeitraums korrekt), dann auf den Zeitraum gekuerzt
+    function series(p, sl0, fn) {
+      const full = p.days.map(fn);
+      const ma = full.map((_, i) => {
+        const w = nums(full.slice(Math.max(0, i - 6), i + 1));
+        return w.length >= 3 ? Math.round(w.reduce((a, b) => a + b, 0) / w.length * 10) / 10 : null;
       });
+      return { vals: full.slice(sl0), ma: ma.slice(sl0) };
+    }
+    function has(a) { return a.some(v => v != null); }
+    function line(label, data, color, extra) {
+      return Object.assign({ type: "line", label, data, borderColor: color, backgroundColor: color, borderWidth: 2.5, pointRadius: 0, tension: 0.3, spanGaps: true }, extra || {});
+    }
+    function dots(label, data, color, extra) {
+      return Object.assign({ type: "line", label, data, borderColor: color, backgroundColor: color, borderWidth: 1, pointRadius: 2, tension: 0, spanGaps: true }, extra || {});
+    }
+    function goal(label, n, v) {
+      return { type: "line", label, data: Array.from({ length: n }, () => v), borderColor: TICK, borderDash: [5, 4], borderWidth: 1, pointRadius: 0 };
     }
 
-    function renderHrvAndRhrDualSvg(sliceDays, baseHrv) {
-      const pts = sliceDays.filter(
-        (d) => (typeof d.hrv === "number" && !Number.isNaN(d.hrv)) || (typeof d.ruhepuls === "number" && !Number.isNaN(d.ruhepuls))
-      );
-      if (!pts.length) return "<div class='g2-meta'>Keine HRV- oder Ruhepuls-Werte im Zeitraum.</div>";
-
-      const smoothWin = pts.length > 180 ? 11 : pts.length > 75 ? 7 : pts.length > 25 ? 5 : 2;
-      const smoothHrv = smoothSeries(pts, "hrv", smoothWin);
-      const smoothHr = smoothSeries(pts, "ruhepuls", smoothWin);
-
-      const w = 470, h = 205, padL = 36, padR = 38, padT = 14, padB = 28;
-      const plotW = w - padL - padR, plotH = h - padT - padB;
-
-      const rhrVals = smoothHr.filter((v) => typeof v === "number" && !Number.isNaN(v) && v > 0);
-      const hrvVals = smoothHrv.filter((v) => typeof v === "number" && !Number.isNaN(v) && v > 0);
-
-      const minHr = rhrVals.length ? Math.max(35, Math.floor((Math.min(...rhrVals) - 5) / 5) * 5) : 45;
-      const maxHr = rhrVals.length ? Math.ceil((Math.max(...rhrVals) + 5) / 5) * 5 : 85;
-      const spanHr = Math.max(10, maxHr - minHr);
-
-      const baseVal = typeof baseHrv === "number" ? baseHrv : (hrvVals.length ? avg(hrvVals) : null);
-      const bandLow = baseVal != null ? baseVal * 0.9 : (hrvVals.length ? Math.min(...hrvVals) : 30);
-      const bandHigh = baseVal != null ? baseVal * 1.1 : (hrvVals.length ? Math.max(...hrvVals) : 90);
-      const minHrv = hrvVals.length ? Math.max(0, Math.floor((Math.min(...hrvVals, bandLow) - 6) / 10) * 10) : 20;
-      const maxHrv = hrvVals.length ? Math.ceil((Math.max(...hrvVals, bandHigh) + 6) / 10) * 10 : 100;
-      const spanHrv = Math.max(10, maxHrv - minHrv);
-
-      const xOf = (idx) => pts.length === 1 ? padL + plotW / 2 : padL + (idx / (pts.length - 1)) * plotW;
-      const yHr = (v) => padT + plotH - ((v - minHr) / spanHr) * plotH;
-      const yHrv = (v) => padT + plotH - ((v - minHrv) / spanHrv) * plotH;
-
-      const hrStepUnit = spanHr > 25 ? 10 : 5;
-      const hrTicks = [];
-      for (let v = minHr; v <= maxHr + 0.01; v += hrStepUnit) hrTicks.push(Math.round(v));
-
-      const hrvStepUnit = spanHrv > 40 ? 20 : 10;
-      const hrvTicks = [];
-      for (let v = minHrv; v <= maxHrv + 0.01; v += hrvStepUnit) hrvTicks.push(Math.round(v));
-
-      const gridLines = hrTicks.map((tv) => {
-        const yy = yHr(tv).toFixed(1);
-        return `<line x1="${padL}" y1="${yy}" x2="${w - padR}" y2="${yy}" stroke="rgba(148, 163, 184, 0.12)" stroke-width="1" />
-                <text x="${padL - 5}" y="${(Number(yy) + 3).toFixed(1)}" fill="#f59e0b" font-size="9" text-anchor="end">${tv}</text>`;
-      }).join("");
-
-      const rightLabels = hrvTicks.map((tv) => {
-        const yy = yHrv(tv).toFixed(1);
-        return `<text x="${w - padR + 5}" y="${(Number(yy) + 3).toFixed(1)}" fill="#818cf8" font-size="9" text-anchor="start">${tv}</text>`;
-      }).join("");
-
-      const bandTop = yHrv(bandHigh), bandBot = yHrv(bandLow), bandH = Math.max(4, bandBot - bandTop);
-      const hrvLinePts = smoothHrv.map((v, i) => (typeof v === "number" && !Number.isNaN(v)) ? `${xOf(i).toFixed(1)},${yHrv(v).toFixed(1)}` : null).filter(Boolean).join(" ");
-      const hrLinePts = smoothHr.map((v, i) => (typeof v === "number" && !Number.isNaN(v)) ? `${xOf(i).toFixed(1)},${yHr(v).toFixed(1)}` : null).filter(Boolean).join(" ");
-
-      const targetTicks = Math.min(pts.length, 10);
-      const step = Math.max(1, Math.floor((pts.length - 1) / Math.max(1, targetTicks - 1)));
-      const xTicks = [];
-      for (let i = 0; i < pts.length; i += step) xTicks.push(i);
-      if (xTicks[xTicks.length - 1] !== pts.length - 1) xTicks.push(pts.length - 1);
-
-      const xAxisHtml = xTicks.map((idx) => {
-        const xx = xOf(idx).toFixed(1);
-        const lbl = String(pts[idx].datum || "").slice(5).split("-").reverse().join(".");
-        return `<line x1="${xx}" y1="${padT + plotH}" x2="${xx}" y2="${padT + plotH + 4}" stroke="rgba(148, 163, 184, 0.45)" stroke-width="1" />
-                <text x="${xx}" y="${h - 5}" fill="#94a3b8" font-size="8.5" text-anchor="middle">${lbl}</text>`;
-      }).join("");
-
-      const lastRaw = pts[pts.length - 1];
-      return `
-        <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="HRV und Ruhepuls Verlauf">
-          <rect x="${padL}" y="${bandTop.toFixed(1)}" width="${plotW}" height="${bandH.toFixed(1)}" rx="3" fill="rgba(129, 140, 248, 0.14)" />
-          ${gridLines}
-          ${rightLabels}
-          <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="rgba(148, 163, 184, 0.3)" stroke-width="1" />
-          ${xAxisHtml}
-          ${hrLinePts ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${hrLinePts}" />` : ""}
-          ${hrvLinePts ? `<polyline fill="none" stroke="#818cf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${hrvLinePts}" />` : ""}
-        </svg>
-        <div class="g2-band-legend">
-          <span><strong style="color:#818cf8">— HRV (rechts, ms)</strong> · Glättung ${smoothWin}d</span>
-          <span><strong style="color:#f59e0b">— Ruhepuls (links, bpm)</strong></span>
-          <span>Aktuell: ${lastRaw.hrv ?? "-"} ms / ${lastRaw.ruhepuls ?? "-"} bpm</span>
-        </div>
-      `;
-    }
-
-    function formatZonesInMinutes(zonen) {
-      if (!Array.isArray(zonen) || !zonen.length) return "-";
-      return zonen.map((sec, idx) => `Z${idx + 1}: ${Math.round((Number(sec) || 0) / 60)} min`).join(" · ");
-    }
-
-    function formatActivityDetails(a, ld) {
-      const zText = formatZonesInMinutes(a.zonen);
-      const distKm = typeof a.distanz_m === "number" ? `${(a.distanz_m / 1000).toFixed(2)} km` : "-";
-      let paceText = "-";
-      if (typeof a.distanz_m === "number" && a.distanz_m > 0 && typeof a.dauer_min === "number" && a.dauer_min > 0) {
-        const s = String(a.sport || "").toLowerCase();
-        if (s.includes("run") || s.includes("lauf")) {
-          const secPerKm = (a.dauer_min * 60) / (a.distanz_m / 1000);
-          paceText = `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, "0")} /km`;
-        } else {
-          const kmh = (a.distanz_m / 1000) / (a.dauer_min / 60);
-          paceText = `${fmtDe(kmh, 1)} km/h`;
-        }
+    function weekBuckets(p, startDate, endDate) {
+      const list = [], idx = {};
+      for (let ms = Date.parse(startDate + "T00:00:00Z"), end = Date.parse(endDate + "T00:00:00Z"); ms <= end; ms += DAY) {
+        const w = isoWeek(new Date(ms).toISOString().slice(0, 10));
+        if (!(w.key in idx)) { idx[w.key] = list.length; list.push({ key: w.key, kw: w.kw, load: 0, est: 0, min: 0, n: 0 }); }
       }
-      const stats = [
-        { k: "Sportart", v: a.sport || "-" },
-        { k: "Dauer", v: a.dauer_min != null ? `${a.dauer_min} min` : "-" },
-        { k: "Distanz", v: distKm },
-        { k: "Tempo / Pace", v: paceText },
-        { k: "Ø Herzfrequenz", v: a.avg_hr != null ? `${a.avg_hr} bpm` : "-" },
-        { k: "Max. Herzfrequenz", v: a.max_hr != null ? `${a.max_hr} bpm` : (a.hr_max != null ? `${a.hr_max} bpm` : "-") },
-        { k: "Ø Leistung (Power)", v: a.avg_power != null ? `${a.avg_power} W` : "-" },
-        { k: "Normalized Power", v: a.np != null ? `${a.np} W` : "-" },
-        { k: "Max. Leistung", v: a.max_power != null ? `${a.max_power} W` : "-" },
-        { k: "Training Load", v: `${ld}` },
-        { k: "Kalorien", v: a.kalorien != null ? `${a.kalorien} kcal` : (a.calories != null ? `${a.calories} kcal` : "-") },
-        { k: "Höhenmeter", v: a.hoehenmeter_m != null ? `${a.hoehenmeter_m} m` : (a.ascent_m != null ? `${a.ascent_m} m` : "-") }
-      ];
-      const gridHtml = stats.filter((item) => item.v !== "-").map((item) => `<div class="g2-act-stat"><span>${item.k}</span><strong>${item.v}</strong></div>`).join("");
-      return `<div class="g2-act-grid">${gridHtml}</div><div style="margin-top:6px;"><strong>HR-Zonen:</strong> ${zText}</div>`;
+      for (const a of p.acts) {
+        if (a.datum < startDate || a.datum > endDate) continue;
+        const w = list[idx[isoWeek(a.datum).key]];
+        if (!w) continue;
+        w.load += a.ld.v; if (a.ld.est) w.est += a.ld.v; w.min += a.dauer_min || 0; w.n++;
+      }
+      return list;
     }
 
+    // ---------- Seite aufbauen ----------
+    function render(p) {
+      const body = document.getElementById("ga-body");
+      const meta = document.getElementById("ga-meta");
+      const rng = document.getElementById("ga-ranges");
+      if (!body || !meta || !rng) return;
+      destroyCharts();
+      rng.innerHTML = RANGES.map(r => `<button type="button" data-days="${r[0]}" class="px-3 py-1.5 rounded-lg text-sm ${String(rangeSpec) === String(r[0]) ? "bg-teal-600 text-white font-medium" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}">${r[1]}</button>`).join("");
+      if (!p || (!p.days.length && !p.acts.length)) {
+        meta.textContent = "";
+        body.innerHTML = card("Noch keine Garmin-Daten", "", note("Unter Mehr → Cloud auf „Cloud -> Lokal holen“ tippen oder den Garmin-Sync in GitHub Actions starten."));
+        return;
+      }
+
+      const days = p.days;
+      const last = days.length ? days[days.length - 1].datum : p.acts[p.acts.length - 1].datum;
+      const first = days.length ? days[0].datum : p.acts[0].datum;
+      const start = rangeSpec === "all" ? first : addDays(last, -(Number(rangeSpec) - 1));
+      let sl0 = days.findIndex(d => d.datum >= start);
+      if (sl0 < 0) sl0 = days.length;
+      const sl = days.slice(sl0), labels = sl.map(d => dmy(d.datum));
+      meta.textContent = "Stand " + stamp(p.body.erzeugt) + ", " + rangeLabel();
+
+      // --- Heute ---
+      const ti = pickToday(days), t = days[ti];
+      const ls = loadStats(p, last, first);
+      let todayCard = "";
+      if (t) {
+        const prev = days.slice(Math.max(0, ti - 28), ti);
+        const b = k => avg(prev.map(d => d[k]));
+        const rec = recs(p)[ti];
+        const rAvg = avg(recs(p).slice(Math.max(0, ti - 7), ti).map(r => r && r.score));
+        const recCls = rec ? (rec.score >= 67 ? "text-emerald-400" : rec.score < 40 ? "text-amber-400" : "text-slate-100") : "text-slate-500";
+        const acwrTxt = ls.acwr == null ? "" : `, Akut/Chronisch ${fmtDe(ls.acwr, 2)} (${ls.acwr > 1.3 ? "hoch" : ls.acwr < 0.8 ? "niedrig" : "ok"})`;
+        const hero = `<div class="grid grid-cols-2 gap-2">
+          <div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+            <div class="text-xs text-slate-400">Erholung</div>
+            <div class="text-3xl font-semibold tabular-nums mt-0.5 ${recCls}">${rec ? rec.score : "n/a"}</div>
+            <div class="text-[11px] text-slate-400 leading-snug">${rec ? "aus " + rec.parts.join(", ") + (rAvg != null ? ", Ø 7 Tage " + Math.round(rAvg) : "") : "Zu wenig Daten (mind. 2 Werte und 14 Tage Verlauf)."}</div>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+            <div class="text-xs text-slate-400">Belastung (Load-Score)</div>
+            <div class="text-3xl font-semibold tabular-nums mt-0.5">${ls.score != null ? ls.score : "n/a"}</div>
+            <div class="text-[11px] text-slate-400 leading-snug">Letzte 7 Tage: Load ${fmtInt(ls.sum7)}${acwrTxt}. 50 = normale Woche.</div>
+          </div>
+        </div>`;
+        const defs = [
+          ["Schlaf", "schlaf_h", " h", 1, 1, x => x.schlaf_score != null ? "Garmin-Score " + x.schlaf_score : ""],
+          ["HRV", "hrv", " ms", 0, 1, null],
+          ["Ruhepuls", "ruhepuls", " bpm", 0, -1, null],
+          ["Body Battery", "bb_max", "", 0, 1, () => "Tagesmaximum"],
+          ["Stress", "stress", "", 0, -1, null],
+          ["Schritte", "schritte", "", 0, 0, x => x.schritte != null ? Math.round(x.schritte / SCHRITTE_ZIEL * 100) + " % vom Ziel" : ""]
+        ];
+        const tiles = defs.map(d => {
+          const v = t[d[1]];
+          const val = v == null ? "-" : (d[1] === "schritte" ? fmtInt(v) : fmtDe(v, d[3])) + (d[2] ? `<span class="text-sm font-normal text-slate-400">${d[2]}</span>` : "");
+          return tile(d[0], val, d[5] ? d[5](t) : "", deltaHtml(v, b(d[1]), d[3], d[4], d[1] === "schritte"));
+        }).join("");
+        const lbl = t.datum === todayStr() ? "Heute" : wday(t.datum) + " " + dmy(t.datum);
+        todayCard = card("Heute", lbl + ", Vergleich mit deinem Ø der 28 Tage davor", hero + `<div class="grid grid-cols-2 md:grid-cols-3 gap-2">${tiles}</div>`);
+      }
+
+      // --- Belastung (Wochen) ---
+      const lStart = rangeSpec === "all" ? first : addDays(last, -(Math.max(Number(rangeSpec), 56) - 1));
+      const weeks = weekBuckets(p, lStart < first ? first : lStart, last);
+      const weekAvg = avg((weeks.length > 2 ? weeks.slice(0, -1) : weeks).map(w => w.load));
+      const loadHas = p.acts.length > 0;
+      const acwrPill = ls.acwr == null ? "" : `<span class="text-xs px-2 py-0.5 rounded-full border ${ls.acwr > 1.3 ? "border-amber-500/50 text-amber-300" : ls.acwr < 0.8 ? "border-slate-600 text-slate-300" : "border-teal-700/60 text-teal-300"}">Akut/Chronisch ${fmtDe(ls.acwr, 2)}</span>`;
+      const loadCard = card("Belastung pro Woche", "Garmin-Load; fehlt er, wird er aus Zonen oder Dauer geschätzt (Tooltip zeigt den Anteil).", loadHas ? chartBox("ga-load") : note("Keine Aktivitäten vorhanden."), acwrPill);
+
+      // --- Erholung (Verlauf) ---
+      const R = recs(p).map(r => r ? r.score : null);
+      const rSer = (() => {
+        const ma = R.map((_, i) => { const w = nums(R.slice(Math.max(0, i - 6), i + 1)); return w.length >= 3 ? Math.round(w.reduce((a, b) => a + b, 0) / w.length) : null; });
+        return { vals: R.slice(sl0), ma: ma.slice(sl0) };
+      })();
+      const recCard = card("Erholung im Verlauf", "Aus HRV, Ruhepuls, Schlaf, Stress und Load von gestern, jeweils gegen deine letzten 28 Tage. 50 ist dein Normalwert.", has(rSer.vals) ? chartBox("ga-rec") : note("Noch nicht genug Verlauf (mind. 14 Tage und 2 Werte pro Tag)."));
+
+      // --- Schlaf ---
+      const sh = series(p, sl0, d => d.schlaf_h), ss = series(p, sl0, d => d.schlaf_score);
+      const sAvg = avg(sh.vals), ssAvg = avg(ss.vals);
+      const sleepCard = card("Schlaf", sAvg != null ? `Ø ${fmtDe(sAvg, 1)} h` + (ssAvg != null ? `, Garmin-Schlaf-Score Ø ${Math.round(ssAvg)}` : "") : "",
+        (has(sh.vals) ? chartBox("ga-sleep") : note(missingNote(p, "schlaf_h"))) + (has(ss.vals) ? `<p class="text-xs text-slate-400">Garmin-Schlaf-Score</p>` + chartBox("ga-sleepscore") : ""));
+
+      // --- HRV und Ruhepuls ---
+      const hv = series(p, sl0, d => d.hrv), rp = series(p, sl0, d => d.ruhepuls);
+      const hrvCard = card("HRV und Ruhepuls", has(hv.vals) || has(rp.vals) ? `Ø HRV ${fmtInt(avg(hv.vals))} ms, Ø Ruhepuls ${fmtInt(avg(rp.vals))} bpm. Das Band ist dein Normalbereich für HRV (Ø 28 Tage ± 1 Standardabweichung).` : "",
+        has(hv.vals) || has(rp.vals) ? chartBox("ga-hrv") : note("Keine HRV- oder Ruhepuls-Werte im Zeitraum."));
+
+      // --- Body Battery und Stress ---
+      const bb = series(p, sl0, d => d.bb_max), st = series(p, sl0, d => d.stress);
+      const bbCard = card("Body Battery und Stress", "Body Battery: Tagesmaximum. Stress: Tagesdurchschnitt.",
+        has(bb.vals) || has(st.vals) ? chartBox("ga-bb") : note(missingNote(p, "bb_max")));
+
+      // --- Schritte ---
+      const sp = series(p, sl0, d => d.schritte);
+      const stepsCard = card("Schritte", has(sp.vals) ? `Ø ${fmtInt(avg(sp.vals))} pro Tag, Ziel ${fmtInt(SCHRITTE_ZIEL)}` : "", has(sp.vals) ? chartBox("ga-steps") : note(missingNote(p, "schritte")));
+
+      // --- Aktivitaeten ---
+      const acts = p.acts.filter(a => a.datum >= start).slice().reverse();
+      const actCard = card("Letzte Aktivitäten", "Antippen für Details und Herzfrequenzzonen. ~ = Load geschätzt.",
+        acts.length ? `<div class="space-y-2">${acts.slice(0, actLimit).map(actRow).join("")}</div>` + (acts.length > actLimit ? `<button type="button" data-more="1" class="w-full px-3 py-2 rounded-lg text-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Mehr anzeigen (${acts.length - actLimit} weitere)</button>` : "") : note("Keine Aktivitäten im Zeitraum."),
+        `<span class="text-xs text-slate-400">${acts.length} Einheiten</span>`);
+
+      body.innerHTML = todayCard + `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${loadCard}${recCard}${sleepCard}${hrvCard}${bbCard}${stepsCard}</div>` + actCard;
+
+      body.querySelectorAll("details[data-k]").forEach(el => el.addEventListener("toggle", () => {
+        const k = decodeURIComponent(el.dataset.k);
+        if (el.open) openActs.add(k); else openActs.delete(k);
+      }));
+
+      // --- Diagramme zeichnen ---
+      if (loadHas) {
+        mk("ga-load", { type: "bar", data: { labels: weeks.map(w => "KW " + w.kw), datasets: [
+          { type: "bar", label: "Load", data: weeks.map(w => Math.round(w.load)), backgroundColor: "#c2603a", borderRadius: 3 },
+          goal("Ø Woche", weeks.length, weekAvg != null ? Math.round(weekAvg) : null)
+        ] }, options: opts(axes({ beginAtZero: true }), true, { tooltip: { callbacks: {
+          title: it => "Woche ab " + dmyy(weeks[it[0].dataIndex].key),
+          afterLabel: c => { const w = weeks[c.dataIndex]; return c.datasetIndex === 0 ? [w.n + " Einheiten, " + dur(w.min), w.est > 0 ? "davon geschätzt: " + Math.round(w.est) : ""].filter(Boolean) : ""; }
+        } } }) });
+      }
+      if (has(rSer.vals)) {
+        mk("ga-rec", { type: "line", data: { labels, datasets: [dots("Tageswert", rSer.vals, "#64748b"), line("7-Tage-Schnitt", rSer.ma, "#2dd4bf"), goal("Normalwert 50", labels.length, 50)] },
+          options: opts(axes({ min: 0, max: 100 }), true) });
+      }
+      if (has(sh.vals)) {
+        mk("ga-sleep", { type: "bar", data: { labels, datasets: [
+          { type: "bar", label: "Schlaf (h)", data: sh.vals, backgroundColor: "#0f766e", borderRadius: 3 },
+          line("7-Tage-Schnitt", sh.ma, "#2dd4bf"), goal("Ziel " + SCHLAF_ZIEL + " h", labels.length, SCHLAF_ZIEL)
+        ] }, options: opts(axes({ beginAtZero: true, suggestedMax: 10 }), true) });
+      }
+      if (has(ss.vals)) {
+        mk("ga-sleepscore", { type: "line", data: { labels, datasets: [dots("Score", ss.vals, "#64748b"), line("7-Tage-Schnitt", ss.ma, "#2dd4bf")] },
+          options: opts(axes({ min: 0, max: 100 }), true) });
+      }
+      if (has(hv.vals) || has(rp.vals)) {
+        const hb = nums(days.slice(Math.max(0, ti - 28), ti).map(d => d.hrv));
+        const hm = avg(hb), hs = hb.length >= 14 ? Math.max(sd(hb) || 0, Math.abs(hm) * 0.05) : null;
+        const ds = [];
+        if (hm != null && hs != null) {
+          ds.push({ type: "line", label: "_hi", data: labels.map(() => hm + hs), borderWidth: 0, pointRadius: 0, yAxisID: "y1", fill: false });
+          ds.push({ type: "line", label: "_lo", data: labels.map(() => hm - hs), borderWidth: 0, pointRadius: 0, yAxisID: "y1", fill: "-1", backgroundColor: "rgba(45,212,191,0.13)" });
+        }
+        ds.push(line("HRV (rechts, ms)", hv.ma, "#2dd4bf", { yAxisID: "y1" }));
+        ds.push(line("Ruhepuls (links, bpm)", rp.ma, "#f59e0b", { yAxisID: "y" }));
+        mk("ga-hrv", { type: "line", data: { labels, datasets: ds }, options: opts(axes({}, {}), true) });
+      }
+      if (has(bb.vals) || has(st.vals)) {
+        mk("ga-bb", { type: "line", data: { labels, datasets: [line("Body Battery", bb.vals, "#2dd4bf", { borderWidth: 2 }), line("Stress", st.vals, "#f59e0b", { borderWidth: 2 })] },
+          options: opts(axes({ min: 0, max: 100 }), true) });
+      }
+      if (has(sp.vals)) {
+        mk("ga-steps", { type: "bar", data: { labels, datasets: [
+          { type: "bar", label: "Schritte", data: sp.vals, backgroundColor: "#0f766e", borderRadius: 3 },
+          goal("Ziel " + fmtInt(SCHRITTE_ZIEL), labels.length, SCHRITTE_ZIEL)
+        ] }, options: opts(axes({ beginAtZero: true }), true) });
+      }
+    }
+
+    // ---------- Sichtbarkeit, Aktualisierung, Verdrahtung ----------
     function syncVisibility() {
       const panel = document.getElementById("garmin-tab-panel");
       const app = document.getElementById("app");
@@ -2529,169 +2648,34 @@
       panel.classList.toggle("hidden", !onBody);
       if (app) app.classList.toggle("hidden", onBody);
     }
-
+    function bgRefresh() {
+      if (bgFetched) return;
+      if (typeof sbClient !== "undefined" && sbClient && typeof currentUser !== "undefined" && currentUser) {
+        bgFetched = true;
+        Store.get("body", null).then(() => { if (activeTab === "body") renderGarminUi(); }).catch(() => {});
+      }
+    }
     async function renderGarminUi() {
       syncVisibility();
       const panel = document.getElementById("garmin-tab-panel");
       if (!panel || panel.classList.contains("hidden")) return;
-
-      const data = await fetchBodyData();
-      const todayEl = document.getElementById("g2-today-body");
-      const todayDateEl = document.getElementById("g2-today-date");
-      const metaEl = document.getElementById("g2-meta");
-      const loadSqEl = document.getElementById("g2-load-squares");
-      const acwrEl = document.getElementById("g2-acwr");
-      const sleepSqEl = document.getElementById("g2-sleep-squares");
-      const sleepHeadEl = document.getElementById("g2-sleep-head");
-      const hrvBandEl = document.getElementById("g2-hrv-band-chart");
-      const hrvRhrHeadEl = document.getElementById("g2-hrv-rhr-head");
-      const actListEl = document.getElementById("g2-act-list");
-      const actMetaEl = document.getElementById("g2-act-meta");
-
-      if (!data) {
-        if (todayEl) todayEl.innerHTML = "<div class='g2-meta'>Noch keine Garmin-Daten geladen.</div>";
-        return;
-      }
-
-      const days = Array.isArray(data.taeglich) ? [...data.taeglich] : [];
-      days.sort((a, b) => String(a.datum || "").localeCompare(String(b.datum || "")));
-      const sliceDays = sliceByRange(days);
-      const latest = days.length ? days[days.length - 1] : {};
-      const base28 = days.slice(-28);
-
-      const bSleep = avg(base28.map((d) => d.schlaf_h));
-      const bHrv = avg(base28.map((d) => d.hrv));
-      const bRhr = avg(base28.map((d) => d.ruhepuls));
-      const bSteps = avg(base28.map((d) => d.schritte));
-      const bStress = avg(base28.map((d) => d.stress));
-      const bBb = avg(base28.map((d) => d.bb_max));
-
-      const actsAll = Array.isArray(data.aktivitaeten) ? [...data.aktivitaeten] : [];
-      const loadByDay = new Map();
-      for (const a of actsAll) {
-        const dt = String(a.datum || "").slice(0, 10);
-        if (!dt) continue;
-        loadByDay.set(dt, (loadByDay.get(dt) || 0) + estimatedLoad(a));
-      }
-
-      const last7Vals = days.slice(-7).map((d) => loadByDay.get(String(d.datum || "").slice(0, 10)) || 0);
-      const last28Vals = days.slice(-28).map((d) => loadByDay.get(String(d.datum || "").slice(0, 10)) || 0);
-      const avg7 = avg(last7Vals) || 0;
-      const avg28 = avg(last28Vals) || 0;
-      const acwr = avg28 > 0 ? (avg7 / avg28) : null;
-      const loadDelta = deltaInfo(avg7, avg28, true);
-
-      const rec = recoveryScore(latest, bHrv, bRhr);
-      const recDelta = deltaInfo(rec, 75, false);
-
-      if (metaEl) metaEl.textContent = `Stand: ${data.erzeugt || "-"} · ${rangeLabel()}`;
-      if (todayDateEl) todayDateEl.textContent = latest.datum || "";
-
-      const dSleep = deltaInfo(latest.schlaf_h, bSleep, false);
-      const dHrv = deltaInfo(latest.hrv, bHrv, false);
-      const dRhr = deltaInfo(latest.ruhepuls, bRhr, true);
-      const dSteps = deltaInfo(latest.schritte, bSteps, false);
-      const dStress = deltaInfo(latest.stress, bStress, true);
-      const dBb = deltaInfo(latest.bb_max, bBb, false);
-
-      if (todayEl) {
-        todayEl.innerHTML = `
-          <div class="g2-hero-strip">
-            <div class="g2-hero-box">
-              <div class="g2-hero-lbl">Erholung</div>
-              <div class="g2-hero-val"><span>${rec}</span><span class="g2-delta ${recDelta.cls}">${recDelta.text}</span></div>
-            </div>
-            <div class="g2-hero-box">
-              <div class="g2-hero-lbl">Belastung (7d)</div>
-              <div class="g2-hero-val"><span>${Math.round(avg7 * 7)}</span><span class="g2-delta ${loadDelta.cls}">${loadDelta.text || (acwr != null ? "ACWR " + fmtDe(acwr, 1) : "")}</span></div>
-            </div>
-          </div>
-          <div class="g2-kv-row"><span class="g2-kv-label">Schlaf · HRV · RHR</span><span class="g2-kv-right"><span class="g2-kv-val">Schlaf ${fmtDe(latest.schlaf_h, 1)}h · HRV ${latest.hrv ?? "-"} · RHR ${latest.ruhepuls ?? "-"}</span></span></div>
-          <div class="g2-kv-row"><span class="g2-kv-label">Schlaf (vs. Baseline)</span><span class="g2-kv-right"><span class="g2-kv-val">${fmtDe(latest.schlaf_h, 1)} h</span><span class="g2-delta ${dSleep.cls}">${dSleep.text}</span></span></div>
-          <div class="g2-kv-row"><span class="g2-kv-label">HRV (vs. Baseline)</span><span class="g2-kv-right"><span class="g2-kv-val">${latest.hrv != null ? latest.hrv + " ms" : "-"}</span><span class="g2-delta ${dHrv.cls}">${dHrv.text}</span></span></div>
-          <div class="g2-kv-row"><span class="g2-kv-label">Ruhepuls (vs. Baseline)</span><span class="g2-kv-right"><span class="g2-kv-val">${latest.ruhepuls != null ? latest.ruhepuls + " bpm" : "-"}</span><span class="g2-delta ${dRhr.cls}">${dRhr.text}</span></span></div>
-          <div class="g2-kv-row"><span class="g2-kv-label">Schritte</span><span class="g2-kv-right"><span class="g2-kv-val">${latest.schritte != null ? Number(latest.schritte).toLocaleString("de-CH") : "-"}</span><span class="g2-delta ${dSteps.cls}">${dSteps.text}</span></span></div>
-          <div class="g2-kv-row"><span class="g2-kv-label">Stress / Body Battery</span><span class="g2-kv-right"><span class="g2-kv-val">${latest.stress ?? "-"} / ${latest.bb_max ?? "-"}</span><span class="g2-delta ${dStress.cls || dBb.cls}">${dStress.text || dBb.text}</span></span></div>
-        `;
-      }
-
-      if (acwrEl) {
-        if (acwr == null) acwrEl.textContent = "Akut/Chronisch: -";
-        else acwrEl.textContent = `Akut/Chronisch: ${fmtDe(acwr, 1)} (${acwr > 1.3 ? "hoch" : acwr < 0.8 ? "niedrig" : "ok"})`;
-      }
-
-      const weekMap = new Map();
-      for (const d of sliceDays) {
-        const dtStr = String(d.datum || "").slice(0, 10);
-        const dtObj = new Date(dtStr + "T00:00:00");
-        if (Number.isNaN(dtObj.getTime())) continue;
-        const day = dtObj.getDay() || 7;
-        const mon = new Date(dtObj);
-        mon.setDate(dtObj.getDate() - day + 1);
-        const wkKey = mon.toISOString().slice(0, 10);
-        weekMap.set(wkKey, (weekMap.get(wkKey) || 0) + (loadByDay.get(dtStr) || 0));
-      }
-      const weeks = [...weekMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-      if (loadSqEl) {
-        loadSqEl.innerHTML = weeks.length
-          ? weeks.map(([wk, val]) => `<div class="g2-sq"><span class="g2-sq-top">W ${wk.slice(5).split("-").reverse().join(".")}</span><span class="g2-sq-num load">${Math.round(val)}</span><span class="g2-sq-sub">Load</span></div>`).join("")
-          : "<div class='g2-meta'>Keine Belastungsdaten im Zeitraum.</div>";
-      }
-
-      const avgSleepSlice = avg(sliceDays.map((d) => d.schlaf_h));
-      const scoreSlice = sleepScore(avgSleepSlice);
-      if (sleepHeadEl) sleepHeadEl.textContent = avgSleepSlice != null ? `Ø Score ${scoreSlice ?? "-"} · Ø ${fmtDe(avgSleepSlice, 1)} h` : "";
-      if (sleepSqEl) {
-        const sleepItems = [...sliceDays].reverse();
-        sleepSqEl.innerHTML = sleepItems.length
-          ? sleepItems.map((d) => {
-              const h = typeof d.schlaf_h === "number" && !Number.isNaN(d.schlaf_h) ? d.schlaf_h : null;
-              const sc = sleepScore(h);
-              const cls = sc == null ? "" : sc >= 90 ? "sleep-ok" : "sleep-low";
-              const dayLbl = String(d.datum || "").slice(5).split("-").reverse().join(".");
-              return `<div class="g2-sq"><span class="g2-sq-top">${dayLbl}</span><span class="g2-sq-num ${cls}">${sc != null ? sc : "-"}</span><span class="g2-sq-sub">${h != null ? fmtDe(h, 1) + " h" : "-"}</span></div>`;
-            }).join("")
-          : "<div class='g2-meta'>Keine Schlafdaten im Zeitraum.</div>";
-      }
-
-      const avgHrvSlice = avg(sliceDays.map((d) => d.hrv));
-      const avgRhrSlice = avg(sliceDays.map((d) => d.ruhepuls));
-      if (hrvRhrHeadEl) hrvRhrHeadEl.textContent = `Ø HRV ${avgHrvSlice != null ? Math.round(avgHrvSlice) : "-"} ms · Ø RHR ${avgRhrSlice != null ? Math.round(avgRhrSlice) : "-"} bpm`;
-      if (hrvBandEl) hrvBandEl.innerHTML = renderHrvAndRhrDualSvg(sliceDays, bHrv);
-
-      const minDate = sliceDays.length ? String(sliceDays[0].datum || "") : "";
-      const filteredActs = actsAll.filter((a) => !minDate || String(a.datum || "") >= minDate).sort((a, b) => String(b.datum || "").localeCompare(String(a.datum || "")));
-      if (actMetaEl) actMetaEl.textContent = `${filteredActs.length} Einheiten`;
-      if (actListEl) {
-        if (!filteredActs.length) {
-          actListEl.innerHTML = "<div class='g2-meta'>Keine Aktivitäten im Zeitraum.</div>";
-        } else {
-          actListEl.innerHTML = filteredActs.slice(0, 15).map((a, idx) => {
-            const ld = estimatedLoad(a);
-            const dist = typeof a.distanz_m === "number" ? `${(a.distanz_m / 1000).toFixed(1)} km · ` : "";
-            const actKey = String(a.id || `${a.datum || ""}_${a.name || ""}_${idx}`);
-            const isOpen = openActIds.has(actKey);
-            return `
-              <div class="g2-act ${isOpen ? "is-open" : ""}" data-act-key="${encodeURIComponent(actKey)}">
-                <div class="g2-act-top"><span>${sportIcon(a.sport)} ${a.name || "Aktivität"}</span><span>${a.dauer_min != null ? a.dauer_min + "'" : ""} · Load ${ld}</span></div>
-                <div class="g2-act-sub">${a.datum || ""} · ${dist}${a.avg_hr ? "Ø " + a.avg_hr + " bpm" : ""}</div>
-                <div class="g2-act-more">${formatActivityDetails(a, ld)}</div>
-              </div>
-            `;
-          }).join("");
-
-          actListEl.querySelectorAll(".g2-act").forEach((card) => {
-            card.addEventListener("click", (ev) => {
-              ev.stopPropagation();
-              const k = decodeURIComponent(card.dataset.actKey || "");
-              if (openActIds.has(k)) openActIds.delete(k);
-              else openActIds.add(k);
-              card.classList.toggle("is-open", openActIds.has(k));
-            });
-          });
-        }
-      }
+      render(prep());
+      bgRefresh();
     }
+    window.renderGarminUi = renderGarminUi;
+
+    function init() {
+      const panel = document.getElementById("garmin-tab-panel");
+      if (!panel) return;
+      panel.addEventListener("click", ev => {
+        const b = ev.target && ev.target.closest ? ev.target.closest("[data-days],[data-more]") : null;
+        if (!b) return;
+        if (b.dataset.days != null) { rangeSpec = b.dataset.days === "all" ? "all" : (Number(b.dataset.days) || 90); actLimit = 15; }
+        else actLimit += 15;
+        render(prep());
+      });
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 
     function loadGrades() {
       const d = readLocal("grades", null);
@@ -2761,32 +2745,18 @@
       const app = document.getElementById("app");
       if (activeTab === "body") {
         if (app) app.innerHTML = "";
-        syncVisibility();
         await renderGarminUi();
         return;
       }
       syncVisibility();
-      
       if (activeTab === "insights") {
         renderInsights(app);
         return;
       }
       await prevRenderView();
     };
-
-    document.addEventListener("DOMContentLoaded", () => {
-      document.querySelectorAll(".g2-range").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          document.querySelectorAll(".g2-range").forEach((b) => b.classList.remove("is-active"));
-          btn.classList.add("is-active");
-          rangeSpec = btn.dataset.days === "all" ? "all" : (Number(btn.dataset.days) || 90);
-          renderGarminUi();
-        });
-      });
-      fetchBodyData();
-    });
   })();
 </script>
-<!-- ALL_THREE_PATCH_END -->
+<!-- GARMIN_V2_END -->
 </body>
 </html>
