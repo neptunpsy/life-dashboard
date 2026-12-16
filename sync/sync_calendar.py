@@ -1,3 +1,13 @@
+"""
+Holt Termine aus iCal-Adressen (z. B. Google Calendar) und schreibt sie in Supabase
+(user_state, module_key="calendar").
+
+Einmalig installieren:
+    python -m pip install icalendar recurring-ical-events requests tzdata
+Starten:
+    python sync_calendar.py
+Diese Datei NICHT auf GitHub hochladen (enthaelt Passwort und geheime Kalender-Links).
+"""
 import datetime as dt
 import json
 import os
@@ -7,6 +17,7 @@ import requests
 import recurring_ical_events
 from icalendar import Calendar
 
+# ---------------- EINSTELLUNGEN ----------------
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://fzeqivpipppvpmgiatwq.supabase.co")
 ANON_KEY = os.environ.get("ANON_KEY", "HIER_DEN_ANON_KEY")
 EMAIL = os.environ.get("APP_EMAIL", "HIER_DEINE_EMAIL")
@@ -15,8 +26,10 @@ PASSWORD = os.environ.get("APP_PASSWORD", "HIER_DEIN_PASSWORT")
 CALENDARS = json.loads(os.environ["ICAL_URLS"]) if os.environ.get("ICAL_URLS") else {
     "Privat": "https://calendar.google.com/calendar/ical/DEINE_ADRESSE/basic.ics",
 }
+DAYS_BACK = 35
 DAYS_AHEAD = 60
 TZ = ZoneInfo("Europe/Zurich")
+# -----------------------------------------------
 
 
 def to_local(v):
@@ -28,19 +41,25 @@ def to_local(v):
 
 
 def collect_events():
-    today = dt.date.today()
-    end = today + dt.timedelta(days=DAYS_AHEAD)
+    now_local = dt.datetime.now(TZ)
+    start_bound = (now_local - dt.timedelta(days=DAYS_BACK)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    end_bound = (now_local + dt.timedelta(days=DAYS_AHEAD)).replace(
+        hour=23, minute=59, second=59, microsecond=0
+    )
+
     events = []
     for name, url in CALENDARS.items():
-        try:
-            r = requests.get(url.replace("webcal://", "https://"), timeout=30)
-            r.raise_for_status()
-            cal = Calendar.from_ical(r.content)
-            found = recurring_ical_events.of(cal).between(today, end)
-        except Exception as e:
-            print(f"WARNUNG: Kalender '{name}' uebersprungen: {e}")
+        if not url or "DEINE_ADRESSE" in url:
+            print(f"WARNUNG: Kalender '{name}' hat keine gueltige URL – uebersprungen.")
             continue
-        for ev in found:
+        r = requests.get(url, timeout=30)
+        r.raise_for_status()
+        cal = Calendar.from_ical(r.content)
+
+        count_cal = 0
+        for ev in recurring_ical_events.of(cal).between(start_bound, end_bound):
             if str(ev.get("STATUS", "")).upper() == "CANCELLED":
                 continue
             s = ev["DTSTART"].dt
@@ -51,6 +70,7 @@ def collect_events():
                 start_s, end_s = s.isoformat(), last.isoformat()
             else:
                 start_s, end_s = to_local(s).isoformat(), to_local(e).isoformat()
+
             events.append({
                 "id": f"{ev.get('UID')}|{start_s}",
                 "title": str(ev.get("SUMMARY", "(ohne Titel)")),
@@ -60,7 +80,9 @@ def collect_events():
                 "location": str(ev.get("LOCATION", "")),
                 "cal": name,
             })
-        print(f"Kalender '{name}': ok")
+            count_cal += 1
+        print(f"Kalender '{name}': {count_cal} Termine geladen.")
+
     events.sort(key=lambda x: x["start"])
     return events
 
