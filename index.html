@@ -1283,6 +1283,7 @@
 
     // ================= NOTEN =================
     let gradeOpen = {};
+    let gPdfStatus = "";
 
     function gEsc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1297,6 +1298,20 @@
       if (!iso) return "–";
       const p = String(iso).slice(0, 10).split("-");
       return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : String(iso);
+    }
+
+    function gToIsoDate(dmy) {
+      const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(String(dmy || "").trim());
+      if (!m) return null;
+      return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    }
+
+    function gParseNum(raw) {
+      if (raw == null) return null;
+      const s = String(raw).trim().replace(",", ".");
+      if (!s || s === "--" || s === "-" || s === "–") return null;
+      const n = parseFloat(s);
+      return Number.isFinite(n) ? n : null;
     }
 
     function gNormalize(raw) {
@@ -1324,6 +1339,7 @@
           return {
             id: s.id || `sub-${idx}`,
             name: s.name || `Fach ${idx + 1}`,
+            courseCode: s.courseCode || "",
             classAvg: typeof s.classAvg === "number" && !Number.isNaN(s.classAvg) ? s.classAvg : null,
             exams
           };
@@ -1343,28 +1359,32 @@
           {
             id: "de",
             name: "Deutsch",
-            classAvg: 4.65,
+            courseCode: "DE-G26s-cle",
+            classAvg: 4.64,
             exams: [
-              { id: "de1", title: "Test zum Einstieg", date: "2026-09-04", grade: 5.5, avg: 4.7, weight: 1 },
-              { id: "de2", title: "Antigone und Dramatik", date: "2026-10-16", grade: 5.7, avg: 4.6, weight: 1 }
+              { id: "de1", title: "Test zum Einstieg", date: "2026-09-11", grade: 5.5, avg: 4.704, weight: 1 },
+              { id: "de2", title: "Antigone und Dramatik (Skript)", date: "2026-11-06", grade: 5.7, avg: 4.57, weight: 1 },
+              { id: "de3", title: "Antigone: Nachprüfung", date: "2026-11-21", grade: null, avg: null, weight: 1 }
             ]
           },
           {
             id: "ma",
             name: "Mathematik",
+            courseCode: "MA-G26s-mor",
             classAvg: 4.74,
             exams: [
-              { id: "ma1", title: "Standorttest", date: "2026-09-10", grade: 5.2, avg: 4.8, weight: 1 },
-              { id: "ma2", title: "Lineare Funktionen", date: "2026-10-22", grade: 5.9, avg: 4.7, weight: 1 }
+              { id: "ma1", title: "Standorttest", date: "2026-09-16", grade: 5.2, avg: 4.957, weight: 1 },
+              { id: "ma2", title: "Prüfung Lineare Funktionen und Gleichungssysteme", date: "2026-11-13", grade: 5.9, avg: 4.517, weight: 1 }
             ]
           },
           {
             id: "en",
             name: "Englisch",
-            classAvg: 4.97,
+            courseCode: "EN-G26s-kur",
+            classAvg: 4.98,
             exams: [
-              { id: "en1", title: "File 1", date: "2026-09-18", grade: 5.4, avg: 5.0, weight: 1 },
-              { id: "en2", title: "File 2", date: "2026-11-03", grade: 5.0, avg: 4.9, weight: 1 }
+              { id: "en1", title: "File 1", date: "2026-09-18", grade: 5.4, avg: 4.983, weight: 1 },
+              { id: "en2", title: "File 2", date: "2026-11-27", grade: 5.0, avg: 4.968, weight: 1 }
             ]
           }
         ]
@@ -1397,6 +1417,234 @@
       if (v >= 5.0) return "text-emerald-400";
       if (v >= 4.0) return "text-teal-300";
       return "text-rose-400";
+    }
+
+    // ---- SLUZ / Schülerübersicht PDF-Parser ----
+    function gParseSluzPdfText(rawText) {
+      const cleanedLines = String(rawText || "")
+        .replace(/\r/g, "")
+        .split("\n")
+        .map(l => l.replace(/[\u0000-\u001f]/g, " ").trim())
+        .filter(l => {
+          if (!l) return false;
+          if (/^Dario_Baettig@sluz\.ch/i.test(l)) return false;
+          if (/^Seite\s+\d+\/\d+/i.test(l)) return false;
+          if (/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(l)) return false;
+          if (/^1\.\s*Semester\s+2026\/2027/i.test(l)) return false;
+          if (/^Zeugnisnoten\s*-/i.test(l)) return false;
+          return true;
+        });
+
+      const courseHeaderRe = /^([A-Z]{2,6}-[A-Z0-9]+-[A-Za-z]+(?:\s*\([^)]+\))?)$/;
+      const dateRe = /^(\d{1,2}\.\d{1,2}\.\d{4})$/;
+      const ignoreHeaders = new Set([
+        "Kurs", "Notendurchschnitt", "Bestätigt", "Prüfungsgruppe",
+        "Datum", "Thema", "Bewertung", "Gewichtung", "Klassenschnitt",
+        "Klassenschnit", "Einzelprüfungen", "Π", "☐"
+      ]);
+
+      const subjects = [];
+      let curSub = null;
+      let i = 0;
+
+      while (i < cleanedLines.length) {
+        const line = cleanedLines[i];
+        const mCourse = courseHeaderRe.exec(line);
+        if (mCourse) {
+          const code = mCourse[1].trim();
+          const nextName = cleanedLines[i + 1] || code;
+          if (/^(FF\s+|FK[A-Z]+|LSN-)/i.test(code) || /^FF\s+/i.test(nextName)) {
+            i += 2;
+            continue;
+          }
+          const slug = code.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || ("s-" + subjects.length);
+          curSub = {
+            id: slug,
+            name: nextName,
+            courseCode: code,
+            classAvg: null,
+            exams: []
+          };
+          subjects.push(curSub);
+          i += 2;
+          continue;
+        }
+
+        if (!curSub) {
+          i++;
+          continue;
+        }
+
+        if (/^Aktueller Durchschnitt:/i.test(line)) {
+          const avgVal = gParseNum(cleanedLines[i + 1]);
+          if (avgVal != null) curSub.reportedAvg = avgVal;
+          i += 2;
+          continue;
+        }
+
+        const mDate = dateRe.exec(line);
+        if (mDate) {
+          const iso = gToIsoDate(mDate[1]);
+          i++;
+          const topicParts = [];
+          while (i < cleanedLines.length) {
+            const tLine = cleanedLines[i];
+            if (
+              courseHeaderRe.test(tLine) ||
+              dateRe.test(tLine) ||
+              /^Aktueller Durchschnitt:/i.test(tLine) ||
+              ignoreHeaders.has(tLine) ||
+              gParseNum(tLine) !== null
+            ) {
+              break;
+            }
+            topicParts.push(tLine);
+            i++;
+          }
+
+          const numTokens = [];
+          while (i < cleanedLines.length && numTokens.length < 3) {
+            const nLine = cleanedLines[i];
+            if (
+              courseHeaderRe.test(nLine) ||
+              dateRe.test(nLine) ||
+              /^Aktueller Durchschnitt:/i.test(nLine) ||
+              ignoreHeaders.has(nLine)
+            ) {
+              break;
+            }
+            if (dateRe.test(nLine)) break;
+            const parsed = gParseNum(nLine);
+            if (parsed !== null || nLine === "--" || nLine === "-") {
+              numTokens.push(parsed);
+              i++;
+            } else {
+              break;
+            }
+          }
+
+          const grade = numTokens[0] ?? null;
+          const weight = numTokens[1] ?? 1;
+          const clsAvg = numTokens[2] ?? null;
+          const title = topicParts.join(" ").trim() || "Prüfung";
+
+          // Offene / zukünftige Prüfungen ohne Klassenschnitt & ohne Datum-Bewertung erkennen
+          const isFutureOpen = (iso && iso > gToday() && clsAvg === null && (grade === null || grade === 1));
+          curSub.exams.push({
+            id: `${curSub.id}-${iso || i}-${curSub.exams.length}`,
+            title,
+            date: iso || gToday(),
+            grade: isFutureOpen ? null : grade,
+            avg: clsAvg,
+            weight: weight || 1
+          });
+          continue;
+        }
+
+        i++;
+      }
+
+      const finalSubjects = subjects
+        .filter(s => (s.exams && s.exams.length > 0) || typeof s.reportedAvg === "number")
+        .map(s => {
+          const withAvg = (s.exams || []).filter(e => typeof e.grade === "number" && typeof e.avg === "number");
+          const wSum = withAvg.reduce((a, e) => a + (Number(e.weight) || 1), 0);
+          const classAvg = wSum > 0
+            ? withAvg.reduce((a, e) => a + e.avg * (Number(e.weight) || 1), 0) / wSum
+            : null;
+          return {
+            id: s.id,
+            name: s.name,
+            courseCode: s.courseCode,
+            classAvg,
+            exams: s.exams
+          };
+        });
+
+      return finalSubjects;
+    }
+
+    async function gEnsurePdfJs() {
+      if (window.pdfjsLib) return window.pdfjsLib;
+      await new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+        s.onload = resolve;
+        s.onerror = () => reject(new Error("PDF.js konnte nicht geladen werden."));
+        document.head.appendChild(s);
+      });
+      if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+      }
+      return window.pdfjsLib;
+    }
+
+    async function gExtractPdfText(file) {
+      const pdfjs = await gEnsurePdfJs();
+      const buf = await file.arrayBuffer();
+      const doc = await pdfjs.getDocument({ data: buf }).promise;
+      const pages = [];
+      for (let p = 1; p <= doc.numPages; p++) {
+        const page = await doc.getPage(p);
+        const content = await page.getTextContent();
+        const items = [...content.items].sort((a, b) => {
+          const ay = a.transform ? a.transform[5] : 0;
+          const by = b.transform ? b.transform[5] : 0;
+          if (Math.abs(by - ay) > 3) return by - ay;
+          const ax = a.transform ? a.transform[4] : 0;
+          const bx = b.transform ? b.transform[4] : 0;
+          return ax - bx;
+        });
+        let lastY = null;
+        let line = "";
+        const lines = [];
+        for (const it of items) {
+          const str = String(it.str || "").trim();
+          if (!str) continue;
+          const y = it.transform ? it.transform[5] : 0;
+          if (lastY !== null && Math.abs(y - lastY) > 4) {
+            if (line.trim()) lines.push(line.trim());
+            line = str;
+          } else {
+            line += (line ? " " : "") + str;
+          }
+          lastY = y;
+        }
+        if (line.trim()) lines.push(line.trim());
+        pages.push(lines.join("\n"));
+      }
+      return pages.join("\n");
+    }
+
+    async function gHandlePdfUpload(inputEl) {
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      gPdfStatus = `Lese PDF «${file.name}» …`;
+      renderGrades();
+      try {
+        const text = await gExtractPdfText(file);
+        const parsedSubjects = gParseSluzPdfText(text);
+        if (!parsedSubjects.length) {
+          gPdfStatus = "Keine Fächer oder Prüfungen im PDF erkannt.";
+          renderGrades();
+          return;
+        }
+        const cur = gData();
+        const next = {
+          target: cur.target || 5.0,
+          fc: cur.fc || { cal: "", all: false, rows: {} },
+          subjects: parsedSubjects
+        };
+        gradeOpen = {};
+        gSave(next);
+        const examCount = parsedSubjects.reduce((acc, s) => acc + (s.exams || []).length, 0);
+        gPdfStatus = `Importiert: ${parsedSubjects.length} Fächer und ${examCount} Prüfungen aus «${file.name}».`;
+      } catch (err) {
+        gPdfStatus = "Fehler beim PDF-Import: " + (err?.message || String(err));
+      } finally {
+        inputEl.value = "";
+      }
+      renderGrades();
     }
 
     // ---- Noten: Statistiken und Diagramme ----
@@ -1503,18 +1751,19 @@
       const t = String(text || "").toLowerCase();
       for (const s of (d.subjects || [])) {
         const first = String(s.name || "").toLowerCase().split(/[\s,]+/)[0];
-        if ((first.length >= 4 && t.includes(first)) || new RegExp("(^|[^a-z])" + s.id + "-", "i").test(String(text || ""))) return s.id;
+        const codePrefix = String(s.courseCode || "").split("-")[0].toLowerCase();
+        if ((first.length >= 4 && t.includes(first)) || (codePrefix.length >= 2 && new RegExp("(^|[^a-z])" + codePrefix + "[-\s]", "i").test(String(text || ""))) || new RegExp("(^|[^a-z])" + s.id + "-", "i").test(String(text || ""))) return s.id;
       }
       return "";
     }
     function gfRows(d) {
       const fc = gFc(d), today = gToday(), rows = [];
       (d.subjects || []).forEach(s => (s.exams || []).forEach(e => {
-        if ((e.grade == null || e.grade === "") && e.date && e.date >= today) rows.push({ key: "x:" + e.id, date: e.date, title: e.title, sub: s.id, w: e.weight, on: true, fixed: true });
+        if ((e.grade == null || e.grade === "") && (!e.date || e.date >= today)) rows.push({ key: "x:" + e.id, date: e.date || today, title: e.title, sub: s.id, w: e.weight, on: true, fixed: true });
       }));
       if (typeof calEvents === "function") {
         const all = calEvents(), names = [...new Set(all.map(e => e.cal))];
-        const cal = fc.cal || names.find(n => /schul/i.test(n)) || "*", horizon = Date.now() + 60 * 864e5;
+        const cal = fc.cal || names.find(n => /schul/i.test(n)) || "*", horizon = Date.now() + 90 * 864e5;
         all.filter(e => (cal === "*" || e.cal === cal) && e.en >= new Date() && e.s.getTime() <= horizon).forEach(e => {
           const hit = GF_RE.test(e.title);
           if (!hit && !fc.all) return;
@@ -1573,7 +1822,7 @@
         const add = on.filter(r => r.sub === s.id);
         const ex = [...(s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade)).map(e => ({ g: e.grade, w: Number(e.weight) || 1 })), ...add.map(r => ({ g: r.g, w: r.w }))];
         const W = ex.reduce((a, e) => a + e.w, 0);
-        return { s, cur: gSubjAvg(s), fc: W ? ex.reduce((a, e) => a + e.g * e.w, 0) / W : null, n: add.length };
+        return { s, cur: gAvg(s), fc: W ? ex.reduce((a, e) => a + e.g * e.w, 0) / W : null, n: add.length };
       }).filter(x => x.fc != null);
       const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
       const oc = mean(res.filter(x => x.cur != null).map(x => x.cur)), of = mean(res.map(x => x.fc));
@@ -1607,7 +1856,7 @@
       const name = (inp?.value || "").trim();
       if (!name) return;
       const d = gData();
-      d.subjects.push({ id: "s-" + Date.now().toString(36), name, classAvg: null, exams: [] });
+      d.subjects.push({ id: "s-" + Date.now().toString(36), name, courseCode: "", classAvg: null, exams: [] });
       gSave(d);
       renderGrades();
     }
@@ -1681,7 +1930,7 @@
             <summary class="cursor-pointer list-none flex items-center justify-between gap-2">
               <div>
                 <div class="font-semibold text-base">${gEsc(s.name)}</div>
-                <div class="text-xs text-slate-400">${(s.exams || []).length} Prüfungen</div>
+                <div class="text-xs text-slate-400">${s.courseCode ? gEsc(s.courseCode) + " · " : ""}${(s.exams || []).length} Prüfungen</div>
               </div>
               <div class="flex items-center gap-3">
                 <span class="text-lg font-bold tabular-nums ${gColor(a)}">${gFmt(a)}</span>
@@ -1711,13 +1960,18 @@
               <div class="text-xs text-slate-400">Gesamtschnitt</div>
               <div class="text-2xl font-bold tabular-nums ${gColor(overall)}">${gFmt(overall)}</div>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="cursor-pointer px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm text-teal-300 font-medium">
+                PDF einfügen
+                <input type="file" accept="application/pdf,.pdf" class="hidden" onchange="gHandlePdfUpload(this)" />
+              </label>
               <input id="g-new-sub" placeholder="Neues Fach …" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-slate-100" />
               <button type="button" onclick="gAddSubj()" class="px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-600 text-sm text-white font-medium">+ Fach</button>
             </div>
+            ${gPdfStatus ? `<div class="w-full text-xs text-teal-300 bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2">${gEsc(gPdfStatus)}</div>` : ""}
           </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${cards}</div>
           ${gradeOverviewCard(d)}
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${cards}</div>
           ${gradeRankCard(d)}
           ${gradeForecastCard(d)}
         </div>
