@@ -2794,8 +2794,89 @@
 // FIXED_WEEKLY_PLAN_END
 
     // Disziplin (0-100): 50 % Erfuellung, 25 % Umfang, 25 % Konstanz (letzte 28 Tage)
+    // DISZIPLIN_TIMEFRAME_START
+    function resolveDisziplinRange(todayStr, plans = [], workouts = [], fallbackDays = 28) {
+      const toYmd = (d) => d.toISOString().slice(0, 10);
+      const parseUtc = (s) => new Date(Date.parse(s + "T00:00:00Z"));
+      const nowUtc = parseUtc(todayStr);
+
+      let raw = "";
+      try {
+        const activeBtn = document.querySelector(
+          '[data-range].active, [data-range][aria-pressed="true"], ' +
+          '[data-period].active, [data-period][aria-pressed="true"], ' +
+          '[data-timeframe].active, [data-timeframe][aria-pressed="true"], ' +
+          '.range-btn.active, .period-btn.active, .timeframe-btn.active, ' +
+          '.zeitraum-btn.active, button.active[data-days], button[aria-pressed="true"][data-days]'
+        );
+        if (activeBtn) {
+          raw = (
+            activeBtn.getAttribute("data-range") ||
+            activeBtn.getAttribute("data-period") ||
+            activeBtn.getAttribute("data-timeframe") ||
+            activeBtn.getAttribute("data-days") ||
+            activeBtn.textContent ||
+            ""
+          ).trim().toLowerCase();
+        }
+        if (!raw) {
+          const sel = document.querySelector(
+            'select[id*="range" i], select[id*="period" i], select[id*="timeframe" i], select[id*="zeitraum" i], ' +
+            'select[name*="range" i], select[name*="period" i], select[name*="timeframe" i], select[name*="zeitraum" i]'
+          );
+          if (sel) raw = String(sel.value || sel.selectedOptions?.[0]?.textContent || "").trim().toLowerCase();
+        }
+      } catch (_) {}
+
+      if (!raw) {
+        for (const varName of ["range", "period", "timeframe", "zeitraum", "selectedRange", "activeRange", "timeRange"]) {
+          try {
+            if (typeof window[varName] !== "undefined" && window[varName] !== null) {
+              raw = String(window[varName]).trim().toLowerCase();
+              if (raw) break;
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (raw.includes("all") || raw.includes("gesamt") || raw.includes("alles") || raw === "max" || raw === "0" || raw === "-1") {
+        const dates = [
+          ...plans.map(x => x && x.date).filter(Boolean),
+          ...workouts.map(x => x && x.date).filter(Boolean)
+        ].sort();
+        const earliest = dates[0] && dates[0] <= todayStr ? dates[0] : toYmd(new Date(nowUtc.getTime() - fallbackDays * DAY));
+        return { from: earliest, to: todayStr, label: "All time" };
+      }
+
+      let days = null;
+      if (raw.includes("1w") || raw.includes("7d") || raw.includes("woche") || raw.includes("week") || /\b7\b/.test(raw)) {
+        days = 7;
+      } else if (raw.includes("1m") || raw.includes("30d") || raw.includes("monat") || raw.includes("month") || /\b30\b/.test(raw)) {
+        days = 30;
+      } else if (raw.includes("1y") || raw.includes("1j") || raw.includes("365d") || raw.includes("jahr") || raw.includes("year") || /\b365\b/.test(raw)) {
+        days = 365;
+      } else {
+        const numMatch = raw.match(/\b(\d{1,4})\s*(d|tage|days|w|wochen|weeks|m|monate|months|y|j|jahre|years)?\b/);
+        if (numMatch) {
+          const val = parseInt(numMatch[1], 10);
+          const unit = (numMatch[2] || "d")[0];
+          if (val > 0) {
+            if (unit === "w") days = val * 7;
+            else if (unit === "m") days = val * 30;
+            else if (unit === "y" || unit === "j") days = val * 365;
+            else days = val;
+          }
+        }
+      }
+
+      const effectiveDays = days || fallbackDays;
+      const fromDt = new Date(nowUtc.getTime() - (effectiveDays - 1) * DAY);
+      return { from: toYmd(fromDt), to: todayStr, label: raw || (effectiveDays + " Tage") };
+    }
+// DISZIPLIN_TIMEFRAME_END
+
     function disziplin(p, plans, today) {
-      const from = addDays(today, -28);
+      const { from } = resolveDisziplinRange(today, plans, [], 28);
       const rf = readLocal("training_reflexion", {}) || {};
       const calWin = plans.filter(x => x.date >= from && x.date <= today);
       const fixedWin = fixedWeeklyPlansForRange(calWin, from, today);
