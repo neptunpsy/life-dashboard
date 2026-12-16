@@ -2148,6 +2148,110 @@
 </style>
 <script>
   (function () {
+// GARMIN_INFO_TOOLTIPS_START
+    (function ensureGarminInfoTooltips() {
+      if (!document.getElementById("ga-info-css")) {
+        const st = document.createElement("style");
+        st.id = "ga-info-css";
+        st.textContent = `
+          .ga-info-wrap { position: relative; display: inline-flex; align-items: center; vertical-align: middle; }
+          .ga-info-btn {
+            width: 1.15rem; height: 1.15rem; border-radius: 9999px;
+            border: 1px solid rgb(71 85 105); background: rgb(15 23 42);
+            color: rgb(148 163 184); font-size: 0.7rem; font-weight: 600;
+            font-style: italic; font-family: Georgia, serif; line-height: 1;
+            display: inline-flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+          }
+          .ga-info-btn:hover, .ga-info-btn:focus-visible, .ga-info-wrap.is-open .ga-info-btn {
+            color: rgb(94 234 212); border-color: rgb(20 184 166); background: rgb(19 78 74 / 0.35); outline: none;
+          }
+          .ga-info-pop {
+            display: none; position: fixed; z-index: 60;
+            width: min(19rem, calc(100vw - 2rem));
+            padding: 0.55rem 0.7rem; border-radius: 0.65rem;
+            border: 1px solid rgb(51 65 85); background: rgb(15 23 42 / 0.98);
+            color: rgb(226 232 240); font-size: 0.75rem; font-weight: 400;
+            font-style: normal; font-family: system-ui, -apple-system, sans-serif;
+            line-height: 1.4; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+            pointer-events: none; text-align: left;
+          }
+          .ga-info-wrap.is-open .ga-info-pop { display: block; }
+        `;
+        document.head.appendChild(st);
+      }
+
+      window.gaInfoBtn = function(tipText) {
+        const encoded = encodeURIComponent(String(tipText || ""));
+        return `<span class="ga-info-wrap" data-ga-info-wrap="1"><button type="button" class="ga-info-btn" aria-label="Info" data-ga-tip="${encoded}">i</button><span class="ga-info-pop" role="tooltip"></span></span>`;
+      };
+
+      function positionPop(wrap) {
+        const btn = wrap.querySelector(".ga-info-btn");
+        const pop = wrap.querySelector(".ga-info-pop");
+        if (!btn || !pop) return;
+        pop.textContent = decodeURIComponent(btn.getAttribute("data-ga-tip") || "");
+        const rect = btn.getBoundingClientRect();
+        const popW = Math.min(304, window.innerWidth - 24);
+        let left = rect.right - popW;
+        if (left < 12) left = 12;
+        if (left + popW > window.innerWidth - 12) left = window.innerWidth - 12 - popW;
+        const popH = pop.offsetHeight || 64;
+        let top = rect.bottom + 6;
+        if (top + popH > window.innerHeight - 12) top = Math.max(12, rect.top - popH - 6);
+        pop.style.left = Math.round(left) + "px";
+        pop.style.top = Math.round(top) + "px";
+      }
+
+      function closeAll(exceptWrap = null) {
+        document.querySelectorAll(".ga-info-wrap.is-open").forEach(w => {
+          if (w !== exceptWrap) w.classList.remove("is-open");
+        });
+      }
+
+      if (!window.__gaInfoBound) {
+        window.__gaInfoBound = true;
+        document.addEventListener("pointerover", e => {
+          if (e.pointerType && e.pointerType !== "mouse") return;
+          const wrap = e.target.closest ? e.target.closest("[data-ga-info-wrap]") : null;
+          if (!wrap) return;
+          closeAll(wrap);
+          wrap.classList.add("is-open");
+          positionPop(wrap);
+        });
+        document.addEventListener("pointerout", e => {
+          if (e.pointerType && e.pointerType !== "mouse") return;
+          const wrap = e.target.closest ? e.target.closest("[data-ga-info-wrap]") : null;
+          if (!wrap) return;
+          const rel = e.relatedTarget;
+          if (rel && wrap.contains(rel)) return;
+          wrap.classList.remove("is-open");
+        });
+        document.addEventListener("click", e => {
+          const btn = e.target.closest ? e.target.closest(".ga-info-btn") : null;
+          if (btn) {
+            e.preventDefault();
+            e.stopPropagation();
+            const wrap = btn.closest("[data-ga-info-wrap]");
+            if (!wrap) return;
+            const willOpen = !wrap.classList.contains("is-open");
+            closeAll(willOpen ? wrap : null);
+            if (willOpen) {
+              wrap.classList.add("is-open");
+              positionPop(wrap);
+            }
+            return;
+          }
+          if (!e.target.closest || !e.target.closest("[data-ga-info-wrap]")) {
+            closeAll(null);
+          }
+        });
+        window.addEventListener("scroll", () => closeAll(null), true);
+        window.addEventListener("resize", () => closeAll(null));
+      }
+    })();
+// GARMIN_INFO_TOOLTIPS_END
+
     // ---------- Einstellungen ----------
     const SCHLAF_ZIEL = 8;                 // Stunden
     const SCHRITTE_ZIEL = 10000;
@@ -2358,8 +2462,12 @@
 
     // ---------- HTML-Bausteine ----------
     function card(title, sub, inner, right) {
+      const info = sub ? gaInfoBtn(sub) : "";
+      const rightSide = (info || right)
+        ? `<div class="flex items-center gap-2 shrink-0">${right || ""}${info}</div>`
+        : "";
       return `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-4 md:p-5 space-y-3">
-        <div class="flex items-start justify-between gap-3"><div><h3 class="text-sm font-medium text-teal-300">${title}</h3>${sub ? `<p class="text-xs text-slate-400 mt-0.5">${sub}</p>` : ""}</div>${right || ""}</div>${inner}</div>`;
+        <div class="flex items-start justify-between gap-3"><h3 class="text-sm font-medium text-teal-300">${title}</h3>${rightSide}</div>${inner}</div>`;
     }
     function chartBox(id) { return `<div class="relative h-52"><canvas id="${id}"></canvas></div>`; }
     function note(t) { return `<p class="text-sm text-slate-400">${t}</p>`; }
@@ -2375,9 +2483,10 @@
       const txt = isInt ? fmtInt(Math.abs(diff)) : fmtDe(Math.abs(diff), dec);
       return `<span class="${cls}">${diff > 0 ? "▲ +" : "▼ −"}${txt}</span> <span class="text-slate-500">vs. Ø 28 Tage</span>`;
     }
-    function tile(label, val, sub, delta) {
+    function tile(label, val, sub, delta, tip) {
+      const info = tip ? gaInfoBtn(tip) : "";
       return `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
-        <div class="text-xs text-slate-400">${label}</div>
+        <div class="flex items-center justify-between gap-2"><span class="text-xs text-slate-400">${label}</span>${info}</div>
         <div class="text-xl font-semibold tabular-nums mt-0.5">${val}</div>
         <div class="text-[11px] leading-snug mt-0.5">${delta || ""}</div>${sub ? `<div class="text-[11px] text-slate-400">${sub}</div>` : ""}</div>`;
     }
@@ -2722,9 +2831,11 @@
           <div class="text-xs text-slate-400">${wday(pl.date)} ${dmy(pl.date)}, ${pl.act ? "Garmin: " + dur(pl.act.dauer_min) + " erkannt" : "keine Garmin-Aktivität erkannt"}</div></div>
         <div class="flex flex-wrap gap-1.5">${q}</div></div>`;
     }
-    function bar(label, v, extra) {
-      return `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3"><div class="text-xs text-slate-400">${label}</div>
-        <div class="text-xl font-semibold tabular-nums mt-0.5">${v == null ? "-" : Math.round(v * 100) + " %"}</div><div class="text-[11px] text-slate-400">${extra || ""}</div></div>`;
+    function bar(label, v, extra, tip) {
+      const info = tip ? gaInfoBtn(tip) : "";
+      return `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+        <div class="flex items-center justify-between gap-2"><span class="text-xs text-slate-400">${label}</span>${info}</div>
+        <div class="text-xl font-semibold tabular-nums mt-0.5">${v == null ? "-" : Math.round(v * 100) + " %"}</div>${extra ? `<div class="text-[11px] text-slate-400">${extra}</div>` : ""}</div>`;
     }
 
     function warnCard(w) {
@@ -2741,27 +2852,28 @@
         `<div class="flex items-center gap-3"><span class="w-5 h-5 rounded-full ${meta[1]}"></span><div><div class="text-2xl font-semibold">${meta[0]}</div><div class="text-xs text-slate-400">${meta[2]}</div></div></div>${list}`);
     }
     function readyCard(rd, fs) {
+      const tip = "Erholung 50 %, Form 25 %, Check-in 25 %. Gibt eine Empfehlung für heute." + (fs ? " Form = Fitness minus Ermüdung (" + fmtDe(fs.form, 0) + ")." : "");
       const inner = rd
         ? `<div class="flex items-end gap-3"><div class="text-4xl font-semibold tabular-nums">${rd.score}</div><div class="pb-1"><div class="text-base font-medium">${rd.text}</div>${rd.capped ? `<div class="text-xs text-amber-300">Durch das Warnsignal begrenzt.</div>` : ""}</div></div>
-           <p class="text-xs text-slate-400">${rd.comps.map(c => c.k + " " + c.s).join(", ")}${fs ? ". Form = Fitness minus Ermüdung (" + fmtDe(fs.form, 0) + ")." : ""}</p>`
+           <p class="text-xs text-slate-400">${rd.comps.map(c => c.k + " " + c.s).join(", ")}</p>`
         : note("Noch zu wenig Daten: Es braucht mindestens zwei von Erholung, Form und Check-in.");
-      return card("Bereitschaft", "Erholung 50 %, Form 25 %, Check-in 25 %. Gibt eine Empfehlung für heute.", inner);
+      return card("Bereitschaft", tip, inner);
     }
     function disCard(dz) {
       const rows = dz.pending.map(reflRow).join("");
-      const hint = dz.pastN === 0
-        ? (dz.extraDone > 0
-          ? note(`Keine Termine im Privatkalender geplant, aber ${dz.extraDone} ${dz.extraDone === 1 ? "Einheit" : "Einheiten"} direkt über Garmin Connect erkannt.`)
-          : note("Im Privatkalender sind keine vergangenen Trainingstermine erkannt (Titel mit Lauf, Rad, Schwimmen, Kraft, Workout …)."))
+      const hint = dz.pastN === 0 && dz.extraDone === 0
+        ? note("Im Privatkalender sind keine vergangenen Trainingstermine erkannt (Titel mit Lauf, Rad, Schwimmen, Kraft, Workout …).")
         : "";
-      const erfSub = dz.pastN
-        ? `erledigt ${fmtDe(dz.done, dz.done % 1 ? 1 : 0)} von ${dz.pastN} geplant` + (dz.extraDone ? ` (+${dz.extraDone} ungeplant in Garmin)` : "")
-        : (dz.extraDone ? `${dz.extraDone} spontane Garmin-Einheiten` : "keine geplanten Einheiten");
+      const erfTip = dz.pastN
+        ? `Erfüllung (50 %): erledigt ${fmtDe(dz.done, dz.done % 1 ? 1 : 0)} von ${dz.pastN} geplant` + (dz.extraDone ? ` (+${dz.extraDone} ungeplant in Garmin)` : "")
+        : (dz.extraDone ? `Erfüllung (50 %): ${dz.extraDone} spontane Garmin-Einheiten (keine Termine im Privatkalender geplant)` : "Erfüllung (50 %): keine geplanten Einheiten");
+      const umfTip = "Umfang (25 %): geleistete gegenüber geplanter Dauer";
+      const konTip = `Konstanz (25 %): ${dz.tdays} Trainingstage, Ziel ${dz.ziel}`;
       const inner = `<div class="flex items-end gap-3"><div class="text-4xl font-semibold tabular-nums">${dz.score != null ? dz.score : "n/a"}</div><div class="pb-1 text-xs text-slate-400">letzte 28 Tage</div></div>${hint}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          ${bar("Erfüllung", dz.erf, erfSub)}
-          ${bar("Umfang", dz.umf, "geleistete gegenüber geplanter Dauer")}
-          ${bar("Konstanz", dz.kon, dz.tdays + " Trainingstage, Ziel " + dz.ziel)}
+          ${bar("Erfüllung", dz.erf, "", erfTip)}
+          ${bar("Umfang", dz.umf, "", umfTip)}
+          ${bar("Konstanz", dz.kon, "", konTip)}
         </div>
         ${rows ? `<div class="space-y-2"><p class="text-sm font-medium text-slate-200">Offene Reflexion</p>${rows}</div>` : ""}`;
       return card("Disziplin", "Erfüllung 50 %, Umfang 25 %, Konstanz 25 %. Geplant ist, was im Kalender steht, erledigt, was Garmin aufzeichnet oder du bestätigst.", inner,
@@ -2831,16 +2943,16 @@
         const rAvg = avg(recs(p).slice(Math.max(0, ti - 7), ti).map(r => r && r.score));
         const recCls = rec ? (rec.score >= 67 ? "text-emerald-400" : rec.score < 40 ? "text-amber-400" : "text-slate-100") : "text-slate-500";
         const acwrTxt = ls.acwr == null ? "" : `, Akut/Chronisch ${fmtDe(ls.acwr, 2)} (${ls.acwr > 1.3 ? "hoch" : ls.acwr < 0.8 ? "niedrig" : "ok"})`;
+        const recTip = rec ? ("Erholung aus " + rec.parts.join(", ") + (rAvg != null ? ", Ø 7 Tage " + Math.round(rAvg) : "")) : "Zu wenig Daten (mind. 2 Werte und 14 Tage Verlauf).";
+        const loadTip = `Letzte 7 Tage: Load ${fmtInt(ls.sum7)}${acwrTxt}. 50 = normale Woche.`;
         const hero = `<div class="grid grid-cols-2 gap-2">
           <div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
-            <div class="text-xs text-slate-400">Erholung</div>
+            <div class="flex items-center justify-between gap-2"><span class="text-xs text-slate-400">Erholung</span>${gaInfoBtn(recTip)}</div>
             <div class="text-3xl font-semibold tabular-nums mt-0.5 ${recCls}">${rec ? rec.score : "n/a"}</div>
-            <div class="text-[11px] text-slate-400 leading-snug">${rec ? "aus " + rec.parts.join(", ") + (rAvg != null ? ", Ø 7 Tage " + Math.round(rAvg) : "") : "Zu wenig Daten (mind. 2 Werte und 14 Tage Verlauf)."}</div>
           </div>
           <div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
-            <div class="text-xs text-slate-400">Belastung (Load-Score)</div>
+            <div class="flex items-center justify-between gap-2"><span class="text-xs text-slate-400">Belastung (Load-Score)</span>${gaInfoBtn(loadTip)}</div>
             <div class="text-3xl font-semibold tabular-nums mt-0.5">${ls.score != null ? ls.score : "n/a"}</div>
-            <div class="text-[11px] text-slate-400 leading-snug">Letzte 7 Tage: Load ${fmtInt(ls.sum7)}${acwrTxt}. 50 = normale Woche.</div>
           </div>
         </div>`;
         const defs = [
@@ -2854,7 +2966,8 @@
         const tiles = defs.map(d => {
           const v = t[d[1]];
           const val = v == null ? "-" : (d[1] === "schritte" ? fmtInt(v) : fmtDe(v, d[3])) + (d[2] ? `<span class="text-sm font-normal text-slate-400">${d[2]}</span>` : "");
-          return tile(d[0], val, d[5] ? d[5](t) : "", deltaHtml(v, b(d[1]), d[3], d[4], d[1] === "schritte"));
+          const tipTxt = d[5] ? d[5](t) : "";
+          return tile(d[0], val, "", deltaHtml(v, b(d[1]), d[3], d[4], d[1] === "schritte"), tipTxt);
         }).join("");
         const lbl = t.datum === todayStr() ? "Heute" : wday(t.datum) + " " + dmy(t.datum);
         todayCard = card("Heute", lbl + ", Vergleich mit deinem Ø der 28 Tage davor", hero + `<div class="grid grid-cols-2 md:grid-cols-3 gap-2">${tiles}</div>`);
