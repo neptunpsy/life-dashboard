@@ -23,60 +23,70 @@
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen pb-20 md:pb-8">
-<!-- GARMIN_UI_V1_START -->
-<section id="garmin-module-view" class="garmin-view" aria-label="Garmin">
-  <div class="garmin-header">
-    <div>
-      <h2 class="garmin-title">Garmin</h2>
-      <p id="garmin-meta-info" class="garmin-subtitle">Daten aus Modul body</p>
+<!-- GARMIN_UI_V2_START -->
+<section id="garmin-tab-panel" class="g2-wrap" data-garmin-panel="true" aria-label="Garmin">
+  <div class="g2-topbar">
+    <div class="g2-title-row">
+      <h2 class="g2-title">Garmin</h2>
+      <span id="g2-meta" class="g2-meta"></span>
     </div>
-    <div class="garmin-range-group" role="group" aria-label="Zeitraum">
-      <button type="button" class="garmin-range-btn" data-days="7">7</button>
-      <button type="button" class="garmin-range-btn" data-days="14">14</button>
-      <button type="button" class="garmin-range-btn" data-days="30">30</button>
-      <button type="button" class="garmin-range-btn is-active" data-days="84">84</button>
+    <div class="g2-ranges" role="group" aria-label="Zeitraum">
+      <button type="button" class="g2-range" data-days="7">7</button>
+      <button type="button" class="g2-range" data-days="14">14</button>
+      <button type="button" class="g2-range" data-days="30">30</button>
+      <button type="button" class="g2-range is-active" data-days="84">84</button>
     </div>
   </div>
 
-  <div class="garmin-grid">
-    <div class="garmin-col-left">
-      <article class="garmin-card">
-        <div class="garmin-card-head">
-          <h3>Heute</h3>
-          <span id="garmin-today-date" class="garmin-muted"></span>
+  <div class="g2-grid">
+    <div class="g2-col">
+      <article class="g2-card">
+        <div class="g2-card-head">
+          <span class="g2-eyebrow">HEUTE</span>
+          <span id="g2-today-date" class="g2-meta"></span>
         </div>
-        <div id="garmin-today-kpis" class="garmin-kpi-grid"></div>
+        <div id="g2-today-body" class="g2-today-list"></div>
       </article>
 
-      <article class="garmin-card">
-        <div class="garmin-card-head">
-          <h3>Letzte Aktivitäten</h3>
-          <span id="garmin-act-count" class="garmin-muted"></span>
+      <article class="g2-card">
+        <div class="g2-card-head">
+          <span class="g2-eyebrow">BELASTUNG</span>
+          <span id="g2-acwr" class="g2-pill"></span>
         </div>
-        <div id="garmin-activities-list" class="garmin-act-list"></div>
+        <div id="g2-load-bars" class="g2-bars"></div>
+      </article>
+
+      <article class="g2-card">
+        <div class="g2-card-head">
+          <span class="g2-eyebrow">LETZTE AKTIVITÄTEN</span>
+          <span id="g2-act-meta" class="g2-meta"></span>
+        </div>
+        <div id="g2-act-list" class="g2-act-list"></div>
       </article>
     </div>
 
-    <div class="garmin-col-right">
-      <article class="garmin-card">
-        <div class="garmin-card-head">
-          <h3>Schlaf &amp; Schritte</h3>
-          <span id="garmin-sleep-summary" class="garmin-muted"></span>
+    <div class="g2-col">
+      <article class="g2-card">
+        <div class="g2-card-head">
+          <span class="g2-eyebrow">SCHLAF</span>
+          <span id="g2-sleep-head" class="g2-meta"></span>
         </div>
-        <div id="garmin-sleep-steps-chart" class="garmin-bars"></div>
+        <div class="g2-goal-note">Ziellinie: 8.0 h</div>
+        <div id="g2-sleep-bars" class="g2-bars"></div>
       </article>
 
-      <article class="garmin-card">
-        <div class="garmin-card-head">
-          <h3>HRV &amp; Ruhepuls</h3>
-          <span id="garmin-hrv-rhr-summary" class="garmin-muted"></span>
+      <article class="g2-card">
+        <div class="g2-card-head">
+          <span class="g2-eyebrow">HRV &amp; RUHEPULS</span>
+          <span id="g2-hrv-rhr-head" class="g2-meta"></span>
         </div>
-        <div id="garmin-hrv-rhr-chart" class="garmin-bars"></div>
+        <div id="g2-hrv-rhr-list" class="g2-bars"></div>
       </article>
     </div>
   </div>
 </section>
-<!-- GARMIN_UI_V1_END -->
+<!-- GARMIN_UI_V2_END -->
+
 
   <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
     <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
@@ -1792,174 +1802,234 @@
 
 
 
-<!-- GARMIN_UI_V1_SCRIPT_START -->
+
+
+<!-- GARMIN_UI_V2_SCRIPT_START -->
 <style>
-  #garmin-module-view {
-    margin: 16px 0;
-    padding: 14px;
-    border-radius: 12px;
-    border: 1px solid rgba(148, 163, 184, 0.35);
-    background: rgba(15, 23, 42, 0.03);
-    font-family: system-ui, -apple-system, sans-serif;
+  .g2-wrap {
+    margin: 14px 0 24px;
+    padding: 16px;
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(11, 22, 40, 0.94) 0%, rgba(7, 15, 29, 0.98) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.18);
+    color: #e2e8f0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
-  .garmin-header {
+  .g2-topbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    padding-bottom: 12px;
     margin-bottom: 14px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   }
-  .garmin-title {
+  .g2-title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .g2-title {
     margin: 0;
-    font-size: 1.25rem;
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #f8fafc;
   }
-  .garmin-subtitle, .garmin-muted {
-    margin: 2px 0 0;
-    font-size: 0.82rem;
-    opacity: 0.75;
+  .g2-meta {
+    font-size: 0.78rem;
+    color: #94a3b8;
   }
-  .garmin-range-group {
+  .g2-ranges {
     display: inline-flex;
     gap: 6px;
   }
-  .garmin-range-btn {
-    padding: 6px 11px;
+  .g2-range {
+    padding: 5px 10px;
     border-radius: 8px;
-    border: 1px solid rgba(100, 116, 139, 0.45);
-    background: transparent;
-    color: inherit;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 29, 53, 0.8);
+    color: #cbd5e1;
+    font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
   }
-  .garmin-range-btn.is-active {
-    background: #2563eb;
-    border-color: #2563eb;
-    color: #fff;
+  .g2-range.is-active {
+    background: #0ea5e9;
+    border-color: #38bdf8;
+    color: #04111e;
   }
-  .garmin-grid {
+  .g2-grid {
     display: grid;
     grid-template-columns: 1fr;
     gap: 14px;
   }
-  @media (min-width: 860px) {
-    .garmin-grid {
-      grid-template-columns: 1fr 1fr;
+  @media (min-width: 900px) {
+    .g2-grid {
+      grid-template-columns: 1.05fr 0.95fr;
       align-items: start;
     }
   }
-  .garmin-col-left, .garmin-col-right {
+  .g2-col {
     display: flex;
     flex-direction: column;
     gap: 14px;
   }
-  .garmin-card {
-    padding: 12px;
-    border-radius: 10px;
-    border: 1px solid rgba(148, 163, 184, 0.3);
-    background: rgba(255, 255, 255, 0.75);
+  .g2-card {
+    padding: 14px;
+    border-radius: 12px;
+    background: rgba(13, 27, 49, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.14);
   }
-  .garmin-card-head {
+  .g2-card-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
     margin-bottom: 10px;
   }
-  .garmin-card-head h3 {
-    margin: 0;
-    font-size: 1rem;
-  }
-  .garmin-kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .garmin-kpi {
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid rgba(148, 163, 184, 0.25);
-  }
-  .garmin-kpi-label {
+  .g2-eyebrow {
     font-size: 0.75rem;
-    opacity: 0.75;
-  }
-  .garmin-kpi-val {
-    font-size: 1.05rem;
     font-weight: 700;
-    margin-top: 2px;
+    letter-spacing: 0.08em;
+    color: #38bdf8;
   }
-  .garmin-kpi-delta {
+  .g2-pill {
+    font-size: 0.76rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14);
+    color: #bae6fd;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+  }
+  .g2-today-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .g2-kv-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(7, 17, 33, 0.65);
+    font-size: 0.88rem;
+  }
+  .g2-kv-label {
+    color: #94a3b8;
+  }
+  .g2-kv-right {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    text-align: right;
+  }
+  .g2-kv-val {
+    font-weight: 700;
+    color: #f8fafc;
+  }
+  .g2-delta {
+    font-size: 0.76rem;
+    color: #94a3b8;
+  }
+  .g2-delta.pos { color: #34d399; }
+  .g2-delta.neg { color: #fbbf24; }
+  .g2-goal-note {
     font-size: 0.75rem;
-    margin-top: 2px;
+    color: #7dd3fc;
+    margin-bottom: 8px;
   }
-  .garmin-bars {
+  .g2-bars {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    max-height: 280px;
+    max-height: 250px;
     overflow-y: auto;
+    padding-right: 2px;
   }
-  .garmin-bar-row {
+  .g2-bar-line {
     display: grid;
-    grid-template-columns: 78px 1fr auto;
+    grid-template-columns: 64px 1fr auto;
     align-items: center;
     gap: 8px;
     font-size: 0.78rem;
   }
-  .garmin-bar-track {
-    height: 10px;
+  .g2-bar-lbl {
+    color: #cbd5e1;
+    white-space: nowrap;
+  }
+  .g2-track {
+    position: relative;
+    height: 9px;
     border-radius: 999px;
-    background: rgba(148, 163, 184, 0.22);
+    background: rgba(148, 163, 184, 0.14);
     overflow: hidden;
   }
-  .garmin-bar-fill {
+  .g2-fill {
     height: 100%;
     border-radius: 999px;
-    background: #2563eb;
+    background: linear-gradient(90deg, #0284c7, #38bdf8);
   }
-  .garmin-bar-fill.alt {
-    background: #0d9488;
+  .g2-fill.sleep {
+    background: linear-gradient(90deg, #0d9488, #2dd4bf);
   }
-  .garmin-act-list {
+  .g2-fill.hrv {
+    background: linear-gradient(90deg, #2563eb, #818cf8);
+  }
+  .g2-bar-val {
+    color: #e2e8f0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .g2-act-list {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
-  .garmin-act-item {
-    border: 1px solid rgba(148, 163, 184, 0.28);
-    border-radius: 8px;
-    padding: 8px 10px;
+  .g2-act {
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: rgba(7, 17, 33, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.16);
     cursor: pointer;
   }
-  .garmin-act-top {
+  .g2-act:hover {
+    border-color: rgba(56, 189, 248, 0.45);
+  }
+  .g2-act-top {
     display: flex;
     justify-content: space-between;
     gap: 8px;
+    font-size: 0.86rem;
     font-weight: 600;
-    font-size: 0.88rem;
+    color: #f1f5f9;
   }
-  .garmin-act-sub {
-    font-size: 0.78rem;
-    opacity: 0.8;
+  .g2-act-sub {
     margin-top: 3px;
+    font-size: 0.77rem;
+    color: #94a3b8;
   }
-  .garmin-act-details {
+  .g2-act-more {
     display: none;
     margin-top: 8px;
     padding-top: 8px;
-    border-top: 1px dashed rgba(148, 163, 184, 0.4);
-    font-size: 0.78rem;
+    border-top: 1px dashed rgba(148, 163, 184, 0.25);
+    font-size: 0.77rem;
+    color: #cbd5e1;
+    line-height: 1.45;
   }
-  .garmin-act-item.is-open .garmin-act-details {
+  .g2-act.is-open .g2-act-more {
     display: block;
   }
 </style>
 <script>
   (function () {
-    let selectedDays = 84;
+    let daysWindow = 84;
 
-    function getBodyPayload() {
+    function getBodyData() {
       if (window.Store && typeof window.Store.get === "function") {
         const d = window.Store.get("body");
         if (d) return d;
@@ -1981,149 +2051,233 @@
     }
 
     function avg(arr) {
-      const nums = arr.filter((v) => typeof v === "number" && !Number.isNaN(v));
+      const nums = arr.filter((n) => typeof n === "number" && !Number.isNaN(n));
       if (!nums.length) return null;
       return nums.reduce((a, b) => a + b, 0) / nums.length;
     }
 
-    function baselineArrow(val, base, invert) {
-      if (typeof val !== "number" || typeof base !== "number" || base === 0) return "";
-      const diffPct = ((val - base) / Math.abs(base)) * 100;
-      if (Math.abs(diffPct) < 3) return "· ~Baseline";
-      const up = diffPct > 0;
-      const positive = invert ? !up : up;
-      const arrow = up ? "▲" : "▼";
-      return `${arrow} ${positive ? "+" : ""}${diffPct.toFixed(0)}% vs. Ø`;
+    function deltaInfo(val, base, invert) {
+      if (typeof val !== "number" || typeof base !== "number" || base === 0) {
+        return { text: "", cls: "" };
+      }
+      const pct = ((val - base) / Math.abs(base)) * 100;
+      if (Math.abs(pct) < 3) return { text: "· ~Ø", cls: "" };
+      const up = pct > 0;
+      const good = invert ? !up : up;
+      return {
+        text: `${up ? "▲" : "▼"} ${pct > 0 ? "+" : ""}${pct.toFixed(0)}%`,
+        cls: good ? "pos" : "neg"
+      };
     }
 
-    function computeBackgroundSleepFactor(sleepHours, targetHours = 8) {
-      if (typeof sleepHours !== "number" || Number.isNaN(sleepHours)) return null;
-      const ratio = Math.min(1.15, Math.max(0.25, sleepHours / targetHours));
-      return Math.round(ratio * 100);
+    function sportIcon(sport) {
+      const s = String(sport || "").toLowerCase();
+      if (s.includes("bike") || s.includes("cycl") || s.includes("rad")) return "🚴";
+      if (s.includes("run") || s.includes("lauf")) return "🏃";
+      if (s.includes("swim") || s.includes("schwimm")) return "🏊";
+      return "🏅";
     }
 
-    function renderGarminView() {
-      const payload = getBodyPayload();
-      const kpiEl = document.getElementById("garmin-today-kpis");
-      const dateEl = document.getElementById("garmin-today-date");
-      const metaEl = document.getElementById("garmin-meta-info");
-      const sleepChartEl = document.getElementById("garmin-sleep-steps-chart");
-      const sleepSumEl = document.getElementById("garmin-sleep-summary");
-      const hrvChartEl = document.getElementById("garmin-hrv-rhr-chart");
-      const hrvSumEl = document.getElementById("garmin-hrv-rhr-summary");
-      const actListEl = document.getElementById("garmin-activities-list");
-      const actCountEl = document.getElementById("garmin-act-count");
+    function estimatedLoad(act) {
+      if (typeof act.load === "number" && !Number.isNaN(act.load)) return act.load;
+      const z = Array.isArray(act.zonen) ? act.zonen : null;
+      if (z && z.length) {
+        const weights = [1, 2, 3, 5, 8];
+        let sum = 0;
+        for (let i = 0; i < Math.min(z.length, 5); i++) {
+          const mins = (Number(z[i]) || 0) / 60;
+          sum += mins * weights[i];
+        }
+        return Math.round(sum);
+      }
+      const dur = Number(act.dauer_min) || 0;
+      const s = String(act.sport || "").toLowerCase();
+      const mult = s.includes("swim") ? 1.35 : s.includes("run") ? 1.2 : 1.0;
+      return Math.round(dur * mult);
+    }
 
-      if (!payload) {
-        if (kpiEl) kpiEl.innerHTML = "<div class='garmin-muted'>Noch keine Daten im Modul body. Bitte Cloud -&gt; Lokal holen ausfuehren.</div>";
+    function backgroundSleepScore(h) {
+      if (typeof h !== "number" || Number.isNaN(h)) return null;
+      return Math.max(0, Math.min(100, Math.round((h / 8) * 100)));
+    }
+
+    function renderAll() {
+      const data = getBodyData();
+      const todayEl = document.getElementById("g2-today-body");
+      const todayDateEl = document.getElementById("g2-today-date");
+      const metaEl = document.getElementById("g2-meta");
+      const loadBarsEl = document.getElementById("g2-load-bars");
+      const acwrEl = document.getElementById("g2-acwr");
+      const sleepBarsEl = document.getElementById("g2-sleep-bars");
+      const sleepHeadEl = document.getElementById("g2-sleep-head");
+      const hrvRhrEl = document.getElementById("g2-hrv-rhr-list");
+      const hrvRhrHeadEl = document.getElementById("g2-hrv-rhr-head");
+      const actListEl = document.getElementById("g2-act-list");
+      const actMetaEl = document.getElementById("g2-act-meta");
+
+      if (!data) {
+        if (todayEl) todayEl.innerHTML = "<div class='g2-meta'>Noch keine body-Daten geladen. Bitte Cloud -> Lokal holen klicken.</div>";
         return;
       }
 
-      const allDays = Array.isArray(payload.taeglich) ? [...payload.taeglich] : [];
-      allDays.sort((a, b) => String(a.datum || "").localeCompare(String(b.datum || "")));
-      const daysSlice = allDays.slice(-selectedDays);
-      const latest = allDays.length ? allDays[allDays.length - 1] : {};
+      const days = Array.isArray(data.taeglich) ? [...data.taeglich] : [];
+      days.sort((a, b) => String(a.datum || "").localeCompare(String(b.datum || "")));
+      const sliceDays = days.slice(-daysWindow);
+      const latest = days.length ? days[days.length - 1] : {};
+      const base28 = days.slice(-28);
 
-      const baseSlice = allDays.slice(-28);
-      const baseSleep = avg(baseSlice.map((d) => d.schlaf_h));
-      const baseHrv = avg(baseSlice.map((d) => d.hrv));
-      const baseRhr = avg(baseSlice.map((d) => d.ruhepuls));
-      const baseSteps = avg(baseSlice.map((d) => d.schritte));
-      const baseStress = avg(baseSlice.map((d) => d.stress));
-      const baseBb = avg(baseSlice.map((d) => d.bb_max));
+      window.__garminBgSleepScore = backgroundSleepScore(latest.schlaf_h);
 
       if (metaEl) {
-        metaEl.textContent = `Stand: ${payload.erzeugt || "unbekannt"} · Zeitraum: ${selectedDays} Tage`;
+        metaEl.textContent = `Stand: ${data.erzeugt || "-"} · ${daysWindow} Tage`;
       }
-      if (dateEl) {
-        dateEl.textContent = latest.datum || "";
+      if (todayDateEl) {
+        todayDateEl.textContent = latest.datum || "";
       }
 
-      window.__garminBgSleepFactor = computeBackgroundSleepFactor(latest.schlaf_h);
+      const bSleep = avg(base28.map((d) => d.schlaf_h));
+      const bHrv = avg(base28.map((d) => d.hrv));
+      const bRhr = avg(base28.map((d) => d.ruhepuls));
+      const bSteps = avg(base28.map((d) => d.schritte));
+      const bStress = avg(base28.map((d) => d.stress));
+      const bBb = avg(base28.map((d) => d.bb_max));
 
-      const kpis = [
-        { label: "Schlaf", val: latest.schlaf_h != null ? `${latest.schlaf_h} h` : "-", delta: baselineArrow(latest.schlaf_h, baseSleep, false) },
-        { label: "HRV", val: latest.hrv != null ? `${latest.hrv} ms` : "-", delta: baselineArrow(latest.hrv, baseHrv, false) },
-        { label: "Ruhepuls", val: latest.ruhepuls != null ? `${latest.ruhepuls} bpm` : "-", delta: baselineArrow(latest.ruhepuls, baseRhr, true) },
-        { label: "Schritte", val: latest.schritte != null ? Number(latest.schritte).toLocaleString("de-CH") : "-", delta: baselineArrow(latest.schritte, baseSteps, false) },
-        { label: "Stress", val: latest.stress != null ? `${latest.stress}` : "-", delta: baselineArrow(latest.stress, baseStress, true) },
-        { label: "Body Battery Max", val: latest.bb_max != null ? `${latest.bb_max}` : "-", delta: baselineArrow(latest.bb_max, baseBb, false) },
+      const todayRows = [
+        { label: "Schlaf", val: latest.schlaf_h != null ? `${latest.schlaf_h} h` : "-", d: deltaInfo(latest.schlaf_h, bSleep, false) },
+        { label: "HRV", val: latest.hrv != null ? `${latest.hrv} ms` : "-", d: deltaInfo(latest.hrv, bHrv, false) },
+        { label: "Ruhepuls", val: latest.ruhepuls != null ? `${latest.ruhepuls} bpm` : "-", d: deltaInfo(latest.ruhepuls, bRhr, true) },
+        { label: "Schritte", val: latest.schritte != null ? Number(latest.schritte).toLocaleString("de-CH") : "-", d: deltaInfo(latest.schritte, bSteps, false) },
+        { label: "Stress", val: latest.stress != null ? `${latest.stress}` : "-", d: deltaInfo(latest.stress, bStress, true) },
+        { label: "Body Battery", val: latest.bb_max != null ? `${latest.bb_max}` : "-", d: deltaInfo(latest.bb_max, bBb, false) },
       ];
 
-      if (kpiEl) {
-        kpiEl.innerHTML = kpis.map((k) => `
-          <div class="garmin-kpi">
-            <div class="garmin-kpi-label">${k.label}</div>
-            <div class="garmin-kpi-val">${k.val}</div>
-            <div class="garmin-kpi-delta">${k.delta}</div>
+      if (todayEl) {
+        todayEl.innerHTML = todayRows.map((r) => `
+          <div class="g2-kv-row">
+            <span class="g2-kv-label">${r.label}</span>
+            <span class="g2-kv-right">
+              <span class="g2-kv-val">${r.val}</span>
+              <span class="g2-delta ${r.d.cls}">${r.d.text}</span>
+            </span>
           </div>
         `).join("");
       }
 
-      const sliceAvgSleep = avg(daysSlice.map((d) => d.schlaf_h));
-      const sliceAvgSteps = avg(daysSlice.map((d) => d.schritte));
-      if (sleepSumEl) {
-        sleepSumEl.textContent = `Ø Schlaf ${sliceAvgSleep != null ? sliceAvgSleep.toFixed(1) + " h" : "-"} · Ø Schritte ${sliceAvgSteps != null ? Math.round(sliceAvgSteps).toLocaleString("de-CH") : "-"}`;
+      const actsAll = Array.isArray(data.aktivitaeten) ? [...data.aktivitaeten] : [];
+      const loadByDay = new Map();
+      for (const a of actsAll) {
+        const dt = String(a.datum || "").slice(0, 10);
+        if (!dt) continue;
+        loadByDay.set(dt, (loadByDay.get(dt) || 0) + estimatedLoad(a));
       }
-      if (sleepChartEl) {
-        const maxSteps = Math.max(10000, ...daysSlice.map((d) => Number(d.schritte) || 0));
-        sleepChartEl.innerHTML = daysSlice.slice(-14).map((d) => {
-          const sVal = Number(d.schritte) || 0;
-          const pct = Math.min(100, Math.round((sVal / maxSteps) * 100));
+
+      const last7Vals = days.slice(-7).map((d) => loadByDay.get(String(d.datum || "").slice(0, 10)) || 0);
+      const last28Vals = days.slice(-28).map((d) => loadByDay.get(String(d.datum || "").slice(0, 10)) || 0);
+      const avg7 = avg(last7Vals) || 0;
+      const avg28 = avg(last28Vals) || 0;
+      const acwr = avg28 > 0 ? (avg7 / avg28) : null;
+
+      if (acwrEl) {
+        if (acwr == null) {
+          acwrEl.textContent = "Akut/Chronisch: -";
+        } else {
+          const status = acwr > 1.3 ? "hoch" : acwr < 0.8 ? "niedrig" : "ok";
+          acwrEl.textContent = `Akut/Chronisch: ${acwr.toFixed(1)} (${status})`;
+        }
+      }
+
+      const weekMap = new Map();
+      for (const d of sliceDays) {
+        const dtStr = String(d.datum || "").slice(0, 10);
+        const dtObj = new Date(dtStr + "T00:00:00");
+        if (Number.isNaN(dtObj.getTime())) continue;
+        const day = dtObj.getDay() || 7;
+        const mon = new Date(dtObj);
+        mon.setDate(dtObj.getDate() - day + 1);
+        const wkKey = mon.toISOString().slice(0, 10);
+        weekMap.set(wkKey, (weekMap.get(wkKey) || 0) + (loadByDay.get(dtStr) || 0));
+      }
+      const weeks = [...weekMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+      const maxWk = Math.max(100, ...weeks.map(([, v]) => v));
+
+      if (loadBarsEl) {
+        loadBarsEl.innerHTML = weeks.map(([wk, val]) => {
+          const pct = Math.min(100, Math.round((val / maxWk) * 100));
           return `
-            <div class="garmin-bar-row">
-              <span>${String(d.datum || "").slice(5)}</span>
-              <div class="garmin-bar-track"><div class="garmin-bar-fill" style="width:${pct}%"></div></div>
-              <span>${d.schlaf_h != null ? d.schlaf_h + "h" : "-"} · ${sVal ? Math.round(sVal / 1000) + "k" : "-"}</span>
+            <div class="g2-bar-line">
+              <span class="g2-bar-lbl">W ${wk.slice(5)}</span>
+              <div class="g2-track"><div class="g2-fill" style="width:${pct}%"></div></div>
+              <span class="g2-bar-val">${Math.round(val)}</span>
             </div>
           `;
         }).join("");
       }
 
-      const sliceAvgHrv = avg(daysSlice.map((d) => d.hrv));
-      const sliceAvgRhr = avg(daysSlice.map((d) => d.ruhepuls));
-      if (hrvSumEl) {
-        hrvSumEl.textContent = `Ø HRV ${sliceAvgHrv != null ? Math.round(sliceAvgHrv) : "-"} · Ø RHR ${sliceAvgRhr != null ? Math.round(sliceAvgRhr) : "-"}`;
+      const avgSleepSlice = avg(sliceDays.map((d) => d.schlaf_h));
+      if (sleepHeadEl) {
+        sleepHeadEl.textContent = avgSleepSlice != null ? `Ø ${avgSleepSlice.toFixed(1)} h` : "";
       }
-      if (hrvChartEl) {
-        const maxHrv = Math.max(80, ...daysSlice.map((d) => Number(d.hrv) || 0));
-        hrvChartEl.innerHTML = daysSlice.slice(-14).map((d) => {
-          const hVal = Number(d.hrv) || 0;
-          const pct = Math.min(100, Math.round((hVal / maxHrv) * 100));
+      if (sleepBarsEl) {
+        sleepBarsEl.innerHTML = sliceDays.slice(-21).map((d) => {
+          const h = typeof d.schlaf_h === "number" ? d.schlaf_h : 0;
+          const pct = Math.min(100, Math.round((h / 9.5) * 100));
           return `
-            <div class="garmin-bar-row">
-              <span>${String(d.datum || "").slice(5)}</span>
-              <div class="garmin-bar-track"><div class="garmin-bar-fill alt" style="width:${pct}%"></div></div>
-              <span>HRV ${d.hrv ?? "-"} · RHR ${d.ruhepuls ?? "-"}</span>
+            <div class="g2-bar-line">
+              <span class="g2-bar-lbl">${String(d.datum || "").slice(5)}</span>
+              <div class="g2-track"><div class="g2-fill sleep" style="width:${pct}%"></div></div>
+              <span class="g2-bar-val">${typeof d.schlaf_h === "number" ? d.schlaf_h.toFixed(1) + "h" : "-"}</span>
             </div>
           `;
         }).join("");
       }
 
-      const cutoffDate = daysSlice.length ? String(daysSlice[0].datum || "") : "";
-      const acts = (Array.isArray(payload.aktivitaeten) ? [...payload.aktivitaeten] : [])
-        .filter((a) => !cutoffDate || String(a.datum || "") >= cutoffDate)
+      const avgHrvSlice = avg(sliceDays.map((d) => d.hrv));
+      const avgRhrSlice = avg(sliceDays.map((d) => d.ruhepuls));
+      if (hrvRhrHeadEl) {
+        hrvRhrHeadEl.textContent = `Ø HRV ${avgHrvSlice != null ? Math.round(avgHrvSlice) : "-"} · Ø RHR ${avgRhrSlice != null ? Math.round(avgRhrSlice) : "-"}`;
+      }
+      if (hrvRhrEl) {
+        const maxHrv = Math.max(80, ...sliceDays.map((d) => Number(d.hrv) || 0));
+        hrvRhrEl.innerHTML = sliceDays.slice(-21).map((d) => {
+          const hv = Number(d.hrv) || 0;
+          const pct = Math.min(100, Math.round((hv / maxHrv) * 100));
+          return `
+            <div class="g2-bar-line">
+              <span class="g2-bar-lbl">${String(d.datum || "").slice(5)}</span>
+              <div class="g2-track"><div class="g2-fill hrv" style="width:${pct}%"></div></div>
+              <span class="g2-bar-val">${d.hrv ?? "-"}ms · ${d.ruhepuls ?? "-"}bpm</span>
+            </div>
+          `;
+        }).join("");
+      }
+
+      const minDate = sliceDays.length ? String(sliceDays[0].datum || "") : "";
+      const filteredActs = actsAll
+        .filter((a) => !minDate || String(a.datum || "") >= minDate)
         .sort((a, b) => String(b.datum || "").localeCompare(String(a.datum || "")));
 
-      if (actCountEl) actCountEl.textContent = `${acts.length} Einträge`;
+      if (actMetaEl) {
+        actMetaEl.textContent = `${filteredActs.length} Einheiten`;
+      }
       if (actListEl) {
-        if (!acts.length) {
-          actListEl.innerHTML = "<div class='garmin-muted'>Keine Aktivitäten im gewählten Zeitraum.</div>";
+        if (!filteredActs.length) {
+          actListEl.innerHTML = "<div class='g2-meta'>Keine Aktivitäten im Zeitraum.</div>";
         } else {
-          actListEl.innerHTML = acts.slice(0, 10).map((a) => {
-            const distKm = typeof a.distanz_m === "number" ? `${(a.distanz_m / 1000).toFixed(1)} km` : "";
-            const zonenText = Array.isArray(a.zonen) ? a.zonen.join(" / ") : "-";
+          actListEl.innerHTML = filteredActs.slice(0, 12).map((a) => {
+            const ld = estimatedLoad(a);
+            const zText = Array.isArray(a.zonen) ? a.zonen.join(" / ") : "-";
+            const dist = typeof a.distanz_m === "number" ? `${(a.distanz_m / 1000).toFixed(1)} km · ` : "";
             return `
-              <div class="garmin-act-item" onclick="this.classList.toggle('is-open')">
-                <div class="garmin-act-top">
-                  <span>${a.datum || ""} · ${a.name || "Aktivität"}</span>
-                  <span>${a.dauer_min != null ? a.dauer_min + "'" : ""} ${a.load != null ? "· Load " + a.load : ""}</span>
+              <div class="g2-act" onclick="this.classList.toggle('is-open')">
+                <div class="g2-act-top">
+                  <span>${sportIcon(a.sport)} ${a.name || "Aktivität"}</span>
+                  <span>${a.dauer_min != null ? a.dauer_min + "'" : ""} · Load ${ld}</span>
                 </div>
-                <div class="garmin-act-sub">${a.sport || ""} ${distKm ? "· " + distKm : ""} ${a.avg_hr ? "· Ø " + a.avg_hr + " bpm" : ""} (tippen für Details)</div>
-                <div class="garmin-act-details">
-                  <div>Ø HR: ${a.avg_hr ?? "-"} bpm · Load: ${a.load ?? "-"}</div>
-                  <div>Power: Ø ${a.avg_power ?? "-"} W · NP: ${a.np ?? "-"} W</div>
-                  <div>Zonen (Z1–Z5): ${zonenText}</div>
+                <div class="g2-act-sub">${a.datum || ""} · ${dist}${a.avg_hr ? "Ø " + a.avg_hr + " bpm · " : ""}Tippen für Details</div>
+                <div class="g2-act-more">
+                  HR: Ø ${a.avg_hr ?? "-"} bpm · Load: ${a.load ?? ld} (Roh: ${a.load ?? "-"})<br>
+                  Power: Ø ${a.avg_power ?? "-"} W · NP: ${a.np ?? "-"} W<br>
+                  Zonen (Z1–Z5): ${zText}
                 </div>
               </div>
             `;
@@ -2132,37 +2286,102 @@
       }
     }
 
-    function renameLabelsToGarmin() {
+    function renameBodyTabAndPlaceholder() {
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      const targets = [];
+      const nodes = [];
       while (walker.nextNode()) {
-        const node = walker.currentNode;
-        if (!node.parentElement) continue;
-        if (node.parentElement.closest("#garmin-module-view")) continue;
-        const txt = node.nodeValue || "";
-        if (/body/i.test(txt)) {
-          targets.push(node);
+        const n = walker.currentNode;
+        if (!n.parentElement) continue;
+        if (n.parentElement.closest("#garmin-tab-panel")) continue;
+        const txt = n.nodeValue || "";
+        if (/k[oö]rper/i.test(txt) || /modul-platzhalter/i.test(txt)) {
+          nodes.push(n);
         }
       }
-      targets.forEach((n) => {
-        n.nodeValue = n.nodeValue.replace(/body/g, "Garmin").replace(/Body/g, "Garmin");
-      });
+      for (const n of nodes) {
+        n.nodeValue = n.nodeValue
+          .replace(/Körper\s*&\s*Garmin/gi, "Garmin")
+          .replace(/Koerper\s*&\s*Garmin/gi, "Garmin")
+          .replace(/Modul-Platzhalter:[^
+]*/gi, "")
+          .replace(/Körper/g, "Garmin")
+          .replace(/Koerper/g, "Garmin");
+      }
+    }
+
+    function mountInsideBodyTab() {
+      const panel = document.getElementById("garmin-tab-panel");
+      if (!panel) return;
+
+      const candidates = [...document.querySelectorAll("section, div, article, main")]
+        .filter((el) => !el.contains(panel) && el !== document.body && el !== document.documentElement);
+
+      let targetContainer = null;
+      for (const el of candidates) {
+        const idOrCls = `${el.id || ""} ${typeof el.className === "string" ? el.className : ""}`.toLowerCase();
+        if (/(tab|panel|view|page|section|module)/.test(idOrCls) && /(body|koerper|körper|garmin)/.test(idOrCls)) {
+          targetContainer = el;
+          break;
+        }
+      }
+
+      if (!targetContainer) {
+        const heading = [...document.querySelectorAll("h1, h2, h3, h4, button, a")]
+          .find((el) => !panel.contains(el) && /^(garmin|körper|koerper)(\s*&\s*garmin)?$/i.test((el.textContent || "").trim()));
+        if (heading) {
+          const parent = heading.closest("section, div, article");
+          if (parent && parent !== document.body && !parent.contains(panel)) {
+            targetContainer = parent;
+          }
+        }
+      }
+
+      if (targetContainer && !targetContainer.contains(panel)) {
+        targetContainer.appendChild(panel);
+      }
+    }
+
+    function syncTabVisibility() {
+      const panel = document.getElementById("garmin-tab-panel");
+      if (!panel || !panel.parentElement) return;
+      const parent = panel.parentElement;
+      if (parent === document.body) return;
+
+      const style = window.getComputedStyle(parent);
+      const hidden = style.display === "none" || style.visibility === "hidden" || parent.hidden;
+      panel.style.display = hidden ? "none" : "block";
     }
 
     document.addEventListener("DOMContentLoaded", () => {
-      document.querySelectorAll(".garmin-range-btn").forEach((btn) => {
+      mountInsideBodyTab();
+      renameBodyTabAndPlaceholder();
+
+      document.querySelectorAll(".g2-range").forEach((btn) => {
         btn.addEventListener("click", () => {
-          document.querySelectorAll(".garmin-range-btn").forEach((b) => b.classList.remove("is-active"));
+          document.querySelectorAll(".g2-range").forEach((b) => b.classList.remove("is-active"));
           btn.classList.add("is-active");
-          selectedDays = Number(btn.dataset.days) || 84;
-          renderGarminView();
+          daysWindow = Number(btn.dataset.days) || 84;
+          renderAll();
         });
       });
-      renameLabelsToGarmin();
-      setTimeout(renderGarminView, 400);
+
+      setTimeout(() => {
+        mountInsideBodyTab();
+        renameBodyTabAndPlaceholder();
+        renderAll();
+        syncTabVisibility();
+      }, 350);
+
+      document.addEventListener("click", () => {
+        setTimeout(() => {
+          renameBodyTabAndPlaceholder();
+          syncTabVisibility();
+          renderAll();
+        }, 80);
+      });
     });
   })();
 </script>
-<!-- GARMIN_UI_V1_SCRIPT_END -->
+<!-- GARMIN_UI_V2_SCRIPT_END -->
 </body>
 </html>
