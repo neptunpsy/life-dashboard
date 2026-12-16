@@ -40,6 +40,7 @@
   </header>
 
   <main id="app" class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+</main>
 <!-- GARMIN_UI_V2_START -->
 <section id="garmin-tab-panel" class="g2-wrap hidden" data-garmin-panel="true" aria-label="Garmin">
   <div class="g2-topbar">
@@ -103,7 +104,7 @@
     </div>
   </div>
 </section>
-<!-- GARMIN_UI_V2_END --></main>
+<!-- GARMIN_UI_V2_END -->
 
   <nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 border-t border-slate-800 grid grid-cols-7 text-[11px] z-20"></nav>
 
@@ -1674,10 +1675,6 @@
         renderCalendar();
       } else if (activeTab === "body") {
         if (typeof window.renderGarminUi === "function") window.renderGarminUi();
-      } else if (activeTab === "grades") {
-        renderGrades();
-      } else if (activeTab === "insights") {
-        app.innerHTML = placeholderCard("Insights & Korrelationen", "Modul-Platzhalter: Zusammenhänge über alle Lebensbereiche.");
       } else if (activeTab === "more") {
         app.innerHTML = `
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
@@ -1808,13 +1805,16 @@
 
 
 
+
+
 <!-- GARMIN_UI_V2_SCRIPT_START -->
 <style>
   .g2-wrap.hidden {
-    display: none;
+    display: none !important;
   }
   .g2-wrap {
-    margin: 0 0 24px;
+    max-width: 72rem;
+    margin: 24px auto;
     padding: 16px;
     border-radius: 14px;
     background: linear-gradient(180deg, rgba(11, 22, 40, 0.94) 0%, rgba(7, 15, 29, 0.98) 100%);
@@ -2252,23 +2252,25 @@
       return false;
     }
 
-    function syncContainer() {
+    function syncVisibility() {
       const panel = document.getElementById("garmin-tab-panel");
       const app = document.getElementById("app");
       if (!panel) return;
-      if (!isGarminActive()) {
+      const onBody = isGarminActive();
+      if (onBody) {
+        panel.classList.remove("hidden");
+        if (app) {
+          app.innerHTML = "";
+          app.classList.add("hidden");
+        }
+      } else {
         panel.classList.add("hidden");
-        return;
+        if (app) app.classList.remove("hidden");
       }
-      if (app && panel.parentElement !== app) {
-        app.innerHTML = "";
-        app.appendChild(panel);
-      }
-      panel.classList.remove("hidden");
     }
 
     function renderGarminUi() {
-      syncContainer();
+      syncVisibility();
       const panel = document.getElementById("garmin-tab-panel");
       if (!panel || panel.classList.contains("hidden")) return;
 
@@ -2513,13 +2515,13 @@
       });
 
       await fetchBodyData();
-      setTimeout(renderGarminUi, 200);
+      setTimeout(renderGarminUi, 150);
 
       document.addEventListener("click", () => {
         setTimeout(async () => {
           await fetchBodyData();
           renderGarminUi();
-        }, 70);
+        }, 60);
       });
     });
   })();
