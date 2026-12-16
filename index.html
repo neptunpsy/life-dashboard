@@ -1282,6 +1282,442 @@
     }
 
     // ================= NOTEN =================
+
+// ---- Noten: Start-Karten, Statistiken, Diagramme, Rangliste & Prognose ----
+const gCharts = {};
+let gfList = [];
+const GF_RE = /(prüfung|pruefung|prfg|test|klausur|probe|lernkontrolle|\(p\)|\(k\))/i;
+
+function gReadGrades() {
+  return readLocal("lifeos_grades_v2", null) || readLocal("grades", null);
+}
+
+function gWriteGrades(d) {
+  localStorage.setItem("lifeos_lifeos_grades_v2", JSON.stringify(d));
+  localStorage.setItem("lifeos_grades", JSON.stringify(d));
+  if (typeof Store !== "undefined" && Store && typeof Store.set === "function") {
+    Store.set("lifeos_grades_v2", d);
+    Store.set("grades", d);
+  }
+}
+
+function gSubjAvg(s) {
+  const ex = (s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade));
+  const w = ex.reduce((a, e) => a + (Number(e.weight) || 1), 0);
+  if (!w) return null;
+  return ex.reduce((a, e) => a + e.grade * (Number(e.weight) || 1), 0) / w;
+}
+
+function gSubjClassAvg(s) {
+  const exClass = (s.exams || []).filter(e => typeof e.grade === "number" && typeof e.avg === "number");
+  const wClass = exClass.reduce((a, e) => a + (Number(e.weight) || 1), 0);
+  if (wClass > 0) {
+    return exClass.reduce((a, e) => a + e.avg * (Number(e.weight) || 1), 0) / wClass;
+  }
+  return typeof s.classAvg === "number" && !Number.isNaN(s.classAvg) ? s.classAvg : null;
+}
+
+function gMk(id, cfg) {
+  const el = document.getElementById(id);
+  if (!el || typeof Chart === "undefined") return;
+  if (gCharts[id]) gCharts[id].destroy();
+  gCharts[id] = new Chart(el, cfg);
+}
+
+function gAx(vals) {
+  const clean = (vals || []).filter(v => typeof v === "number" && !Number.isNaN(v));
+  const lo = clean.length ? Math.min(3, Math.floor(Math.min(...clean))) : 1;
+  return {
+    x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
+    y: { min: lo, max: 6, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } }
+  };
+}
+
+function gOverallSeries(d) {
+  const dates = [...new Set((d.subjects || []).flatMap(s => (s.exams || []).filter(e => typeof e.grade === "number" && e.date).map(e => e.date)))].sort();
+  return dates.map(dt => {
+    const avgs = (d.subjects || [])
+      .map(s => gSubjAvg({ exams: (s.exams || []).filter(e => typeof e.grade === "number" && (!e.date || e.date <= dt)) }))
+      .filter(x => x != null);
+    return avgs.length ? { date: dt, v: avgs.reduce((a, b) => a + b, 0) / avgs.length } : null;
+  }).filter(Boolean);
+}
+
+function gradeStats(s) {
+  const ex = [...(s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade))]
+    .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+  if (!ex.length) return "";
+  const a = gSubjAvg(s);
+  const w = ex.reduce((x, e) => x + (Number(e.weight) || 1), 0);
+  const cl = gSubjClassAvg(s);
+  const diff = cl != null && a != null ? a - cl : null;
+  const best = ex.reduce((m, e) => e.grade > m.grade ? e : m);
+  const worst = ex.reduce((m, e) => e.grade < m.grade ? e : m);
+  let trend = "–";
+  if (ex.length >= 3) {
+    const avgFn = l => l.reduce((x, e) => x + e.grade * (Number(e.weight) || 1), 0) / l.reduce((x, e) => x + (Number(e.weight) || 1), 0);
+    const df = avgFn(ex.slice(-2)) - avgFn(ex.slice(0, -2));
+    trend = df > 0.15 ? "↑ steigend" : df < -0.15 ? "↓ fallend" : "→ stabil";
+  }
+  const cell = (l, v, c = "") => `<div><div class="text-xs text-slate-400">${l}</div><div class="font-semibold tabular-nums ${c}">${v}</div></div>`;
+  return `
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-3 border-b border-slate-800">
+      ${cell("Ø", fmtNote(a), noteColorClass(a))}
+      ${cell("Klassen-Ø", cl != null ? fmtNote(cl) : "–")}
+      ${cell("Differenz zur Klasse", diff != null ? (diff > 0 ? "+" : "") + fmtNote(diff) : "–", diff == null ? "" : diff >= 0 ? "text-emerald-400" : "text-rose-400")}
+      ${cell("Trend", trend)}
+      ${cell("Beste Note", fmtNote(best.grade))}
+      ${cell("Schlechteste Note", fmtNote(worst.grade), worst.grade < 4 ? "text-rose-400" : "")}
+      ${cell("Prüfungen", ex.length + " (Gewicht " + (Math.round(w * 100) / 100) + ")")}
+      ${cell("Letzte Note", fmtNote(ex[ex.length - 1].grade))}
+    </div>
+    <div class="relative h-52 my-3"><canvas id="gch-${gEsc(s.id)}"></canvas></div>
+  `;
+}
+
+function gradeChart(sid) {
+  const d = gReadGrades();
+  if (!d) return;
+  const s = (d.subjects || []).find(x => x.id === sid);
+  if (!s) return;
+  const ex = [...(s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade))]
+    .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+  if (!ex.length) return;
+  let W = 0, S = 0;
+  const run = ex.map(e => {
+    const wt = Number(e.weight) || 1;
+    W += wt;
+    S += e.grade * wt;
+    return +(S / W).toFixed(3);
+  });
+  const labels = ex.map((e, idx) => e.date ? String(e.date).slice(5).split("-").reverse().join(".") : `P${idx + 1}`);
+  const vals = [...ex.map(e => e.grade), ...ex.map(e => e.avg).filter(x => typeof x === "number")];
+  gMk("gch-" + sid, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        { label: "Note", data: ex.map(e => e.grade), borderColor: "#14b8a6", backgroundColor: "#14b8a6", tension: 0.2, pointRadius: 4 },
+        { label: "Mein Ø", data: run, borderColor: "#f59e0b", borderDash: [6, 4], pointRadius: 0, stepped: true },
+        { label: "Klasse", data: ex.map(e => typeof e.avg === "number" ? e.avg : null), borderColor: "#64748b", backgroundColor: "#64748b", showLine: false, pointStyle: "rectRot", pointRadius: 5 }
+      ]
+    },
+    options: {
+      maintainAspectRatio: false,
+      scales: gAx(vals),
+      plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 10 } } }
+    }
+  });
+}
+
+function gradeCharts(d) {
+  if (!d) return;
+  const ser = gOverallSeries(d);
+  if (ser.length) {
+    gMk("gch-all", {
+      type: "line",
+      data: {
+        labels: ser.map(x => String(x.date).slice(5).split("-").reverse().join(".")),
+        datasets: [{ label: "Gesamtschnitt", data: ser.map(x => +x.v.toFixed(3)), borderColor: "#14b8a6", backgroundColor: "#14b8a6", tension: 0.2, pointRadius: 4 }]
+      },
+      options: { maintainAspectRatio: false, scales: gAx(ser.map(x => x.v)), plugins: { legend: { display: false } } }
+    });
+  }
+  const subs = (d.subjects || []).filter(s => gSubjAvg(s) != null);
+  if (subs.length) {
+    const lo = Math.min(3, Math.floor(Math.min(...subs.map(gSubjAvg))));
+    gMk("gch-cmp", {
+      type: "bar",
+      data: {
+        labels: subs.map(s => s.name),
+        datasets: [
+          { label: "Mein Ø", data: subs.map(s => +gSubjAvg(s).toFixed(3)), backgroundColor: "#14b8a6" },
+          { label: "Klassen-Ø", data: subs.map(s => { const c = gSubjClassAvg(s); return c == null ? null : +c.toFixed(3); }), backgroundColor: "#64748b" }
+        ]
+      },
+      options: {
+        indexAxis: "y",
+        maintainAspectRatio: false,
+        scales: {
+          x: { min: lo, max: 6, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
+          y: { ticks: { color: "#cbd5e1" }, grid: { display: false } }
+        },
+        plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 10 } } }
+      }
+    });
+  }
+  (d.subjects || []).forEach(s => gradeChart(s.id));
+}
+
+function gradeOverviewCard(d) {
+  const n = (d.subjects || []).filter(s => gSubjAvg(s) != null).length;
+  if (!n) return "";
+  return `
+    <div class="grid lg:grid-cols-2 gap-4">
+      <div class="fd-card">
+        <div class="text-sm font-medium text-teal-300 mb-2">Verlauf Gesamtschnitt</div>
+        <div class="relative h-60"><canvas id="gch-all"></canvas></div>
+      </div>
+      <div class="fd-card">
+        <div class="text-sm font-medium text-teal-300 mb-2">Fächer: mein Ø gegen Klassen-Ø</div>
+        <div class="relative" style="height:${Math.max(220, n * 34)}px"><canvas id="gch-cmp"></canvas></div>
+      </div>
+    </div>
+  `;
+}
+
+function gradeRankCard(d) {
+  const r = (d.subjects || [])
+    .map(s => ({ s, a: gSubjAvg(s), c: gSubjClassAvg(s) }))
+    .filter(x => x.a != null && x.c != null)
+    .map(x => ({ ...x, df: x.a - x.c }))
+    .sort((x, y) => y.df - x.df);
+  if (!r.length) return "";
+  const max = Math.max(0.5, ...r.map(x => Math.abs(x.df)));
+  return `
+    <div class="fd-card space-y-2.5">
+      <div class="text-sm font-medium text-teal-300">Rangliste: Abstand zur Klasse</div>
+      <p class="text-xs text-slate-400">Mein Ø minus Klassen-Ø. Grün (rechts): besser als die Klasse, rot (links): schlechter.</p>
+      ${r.map((x, i) => {
+        const w = Math.abs(x.df) / max * 50;
+        const pos = x.df >= 0;
+        return `
+          <div class="flex items-center gap-3 text-sm">
+            <span class="w-5 text-slate-500">${i + 1}</span>
+            <span class="w-36 sm:w-44 truncate">${gEsc(x.s.name)}</span>
+            <div class="relative flex-1 h-2.5 rounded bg-slate-800">
+              <div class="absolute inset-y-0 left-1/2 w-px bg-slate-600"></div>
+              <div class="absolute inset-y-0 rounded ${pos ? "bg-emerald-500" : "bg-rose-500"}" style="${pos ? "left:50%" : "right:50%"};width:${w}%"></div>
+            </div>
+            <span class="w-16 text-right tabular-nums ${pos ? "text-emerald-400" : "text-rose-400"}">${pos ? "+" : ""}${fmtNote(x.df)}</span>
+            <span class="hidden sm:inline w-28 text-right text-xs text-slate-400">${fmtNote(x.a)} / ${fmtNote(x.c)}</span>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+function gTodayIso() {
+  const dt = new Date();
+  return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
+}
+function gKeyDate(dt) {
+  return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
+}
+function gFc(d) {
+  d.fc = d.fc || { cal: "", all: false, rows: {} };
+  d.fc.rows = d.fc.rows || {};
+  return d.fc;
+}
+function gGuessSubj(d, text) {
+  const t = String(text || "").toLowerCase();
+  for (const s of (d.subjects || [])) {
+    const first = String(s.name || "").toLowerCase().split(/[\s,]+/)[0];
+    if ((first.length >= 4 && t.includes(first)) || new RegExp("(^|[^a-z])" + s.id + "-", "i").test(String(text || ""))) {
+      return s.id;
+    }
+  }
+  return "";
+}
+
+function gfRows(d) {
+  const fc = gFc(d);
+  const today = gTodayIso();
+  const rows = [];
+  (d.subjects || []).forEach(s => {
+    (s.exams || []).forEach(e => {
+      if ((e.grade == null || e.grade === "") && e.date && e.date >= today) {
+        rows.push({ key: "x:" + e.id, date: e.date, title: e.title || "Prüfung", sub: s.id, w: Number(e.weight) || 1, on: true, fixed: true });
+      }
+    });
+  });
+  if (typeof calEvents === "function") {
+    const all = calEvents();
+    const names = [...new Set(all.map(e => e.cal))];
+    const cal = fc.cal || names.find(n => /schul/i.test(n)) || "*";
+    const horizon = Date.now() + 60 * 864e5;
+    all.filter(e => (cal === "*" || e.cal === cal) && e.en >= new Date() && e.s.getTime() <= horizon).forEach(e => {
+      const hit = GF_RE.test(e.title);
+      if (!hit && !fc.all) return;
+      const sub = gGuessSubj(d, e.title + " " + (e.location || ""));
+      const date = gKeyDate(e.s);
+      if (rows.some(r => r.fixed && r.sub === sub && r.date === date)) return;
+      rows.push({ key: "c:" + e.id, date, title: e.title, sub, w: 1, on: hit, fixed: false });
+    });
+  }
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  return rows.slice(0, 60).map(r => {
+    const o = fc.rows[r.key] || {};
+    const subj = o.sub ?? r.sub;
+    const s = (d.subjects || []).find(x => x.id === subj);
+    const base = s && gSubjAvg(s) != null ? +gSubjAvg(s).toFixed(2) : 5;
+    return { ...r, sub: subj, w: o.w ?? r.w, g: o.g ?? base, on: o.on ?? r.on };
+  });
+}
+
+function gfSet(i, field, val) {
+  const d = gReadGrades();
+  const r = gfList[i];
+  if (!d || !r) return;
+  const o = gFc(d).rows[r.key] = gFc(d).rows[r.key] || {};
+  if (field === "on") o.on = !!val;
+  else if (field === "sub") { o.sub = val; delete o.g; }
+  else {
+    const n = parseFloat(String(val).replace(",", "."));
+    if (isFinite(n)) o[field] = n;
+  }
+  gWriteGrades(d);
+  gfRender();
+}
+
+function gfCal(v) { const d = gReadGrades(); if (!d) return; gFc(d).cal = v; gWriteGrades(d); gfRender(); }
+function gfAll(c) { const d = gReadGrades(); if (!d) return; gFc(d).all = !!c; gWriteGrades(d); gfRender(); }
+function gfScenario(mode) {
+  const d = gReadGrades();
+  if (!d) return;
+  gfList.forEach(r => {
+    const o = gFc(d).rows[r.key] = gFc(d).rows[r.key] || {};
+    if (mode === "avg") delete o.g;
+    else o.g = mode === "best" ? 6 : 4;
+  });
+  gWriteGrades(d);
+  gfRender();
+}
+
+function gfRender() {
+  const box = document.getElementById("gf-card");
+  const d = gReadGrades();
+  if (!box || !d) return;
+  const fc = gFc(d);
+  gfList = gfRows(d);
+  const names = typeof calEvents === "function" ? [...new Set(calEvents().map(e => e.cal))] : [];
+  const cur = fc.cal || names.find(n => /schul/i.test(n)) || "*";
+  const inp = "rounded bg-slate-950 border border-slate-700 px-1.5 py-0.5 text-slate-100 text-sm";
+  const sc = "px-3 py-1 rounded-full border border-slate-700 text-xs text-slate-300 hover:bg-slate-800";
+
+  const head = `
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+      ${names.length ? `<span class="text-slate-400">Kalender</span><select onchange="gfCal(this.value)" class="${inp}"><option value="*" ${cur === "*" ? "selected" : ""}>Alle</option>${names.map(n => `<option ${n === cur ? "selected" : ""}>${gEsc(n)}</option>`).join("")}</select>` : ""}
+      <label class="flex items-center gap-1.5 text-slate-400"><input type="checkbox" ${fc.all ? "checked" : ""} onchange="gfAll(this.checked)"> Alle Termine zeigen</label>
+      <span class="sm:ml-auto flex gap-2">
+        <button type="button" onclick="gfScenario('avg')" class="${sc}">Wie bisher</button>
+        <button type="button" onclick="gfScenario('best')" class="${sc}">Alle 6.0</button>
+        <button type="button" onclick="gfScenario('bad')" class="${sc}">Alle 4.0</button>
+      </span>
+    </div>
+  `;
+
+  const rowsHtml = gfList.map((r, i) => `
+    <div class="flex flex-wrap items-center gap-2 py-1.5 border-t border-slate-800 text-sm">
+      <input type="checkbox" ${r.on ? "checked" : ""} onchange="gfSet(${i},'on',this.checked)">
+      <span class="w-20 shrink-0 text-xs text-slate-400">${r.date ? r.date.split("-").reverse().join(".") : "–"}</span>
+      <span class="flex-1 min-w-40 truncate" title="${gEsc(r.title)}">${gEsc(r.title)}</span>
+      <select onchange="gfSet(${i},'sub',this.value)" class="${inp}"><option value="">Fach wählen</option>${(d.subjects || []).map(s => `<option value="${gEsc(s.id)}" ${s.id === r.sub ? "selected" : ""}>${gEsc(s.name)}</option>`).join("")}</select>
+      <input value="${r.w}" inputmode="decimal" onchange="gfSet(${i},'w',this.value)" class="${inp} w-12" title="Gewicht">
+      <input value="${r.g}" inputmode="decimal" onchange="gfSet(${i},'g',this.value)" class="${inp} w-14" title="angenommene Note">
+    </div>
+  `).join("") || `<p class="text-sm text-slate-500 py-2">Keine anstehenden Prüfungen gefunden. Aktiviere "Alle Termine zeigen" oder wähle einen anderen Kalender.</p>`;
+
+  const on = gfList.filter(r => r.on && r.sub);
+  const res = (d.subjects || []).map(s => {
+    const add = on.filter(r => r.sub === s.id);
+    const ex = [
+      ...(s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade)).map(e => ({ g: e.grade, w: Number(e.weight) || 1 })),
+      ...add.map(r => ({ g: r.g, w: r.w }))
+    ];
+    const W = ex.reduce((a, e) => a + e.w, 0);
+    return { s, cur: gSubjAvg(s), fc: W ? ex.reduce((a, e) => a + e.g * e.w, 0) / W : null, n: add.length };
+  }).filter(x => x.fc != null);
+
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const oc = mean(res.filter(x => x.cur != null).map(x => x.cur));
+  const of = mean(res.map(x => x.fc));
+  const dl = (a, b) => a == null || b == null ? "" : ((b - a) >= 0 ? "+" : "") + fmtNote(b - a);
+  const dc = (a, b) => a == null || b == null ? "" : b >= a ? "text-emerald-400" : "text-rose-400";
+  const aff = res.filter(x => x.n > 0).sort((a, b) => (a.fc - a.cur) - (b.fc - b.cur));
+
+  const out = `
+    <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-4 space-y-2">
+      <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+        <div><div class="text-xs text-slate-400">Gesamt-Ø aktuell</div><div class="text-xl font-semibold tabular-nums">${fmtNote(oc)}</div></div>
+        <div><div class="text-xs text-slate-400">Prognose</div><div class="text-xl font-semibold tabular-nums ${noteColorClass(of)}">${fmtNote(of)} <span class="text-sm ${dc(oc, of)}">${dl(oc, of)}</span></div></div>
+      </div>
+      ${aff.map(x => `
+        <div class="flex items-center gap-3 text-sm border-t border-slate-800 pt-1.5">
+          <span class="flex-1 truncate">${gEsc(x.s.name)} <span class="text-xs text-slate-500">(${x.n} Prüf.)</span></span>
+          <span class="tabular-nums text-slate-400">${fmtNote(x.cur)}</span>
+          <span class="text-slate-500">→</span>
+          <span class="tabular-nums font-semibold ${noteColorClass(x.fc)}">${fmtNote(x.fc)}</span>
+          <span class="w-16 text-right tabular-nums ${dc(x.cur, x.fc)}">${dl(x.cur, x.fc)}</span>
+        </div>
+      `).join("")}
+      ${aff.length ? "" : `<p class="text-xs text-slate-500">Hake oben Prüfungen an und wähle ein Fach, dann erscheint die Prognose.</p>`}
+    </div>
+  `;
+  box.innerHTML = head + `<div class="max-h-72 overflow-y-auto">${rowsHtml}</div>` + out;
+}
+
+function gradeForecastCard(d) {
+  return `
+    <div class="fd-card space-y-3">
+      <div>
+        <div class="text-sm font-medium text-teal-300">Prognose: Was wäre wenn?</div>
+        <p class="text-xs text-slate-400">Anstehende Prüfungen aus deinen Noten und dem Kalender. Hake an, was zählt, wähle das Fach und trage die angenommene Note ein.</p>
+      </div>
+      <div id="gf-card" class="space-y-3"></div>
+    </div>
+  `;
+}
+
+function gradesStartCard() {
+  const d = gReadGrades();
+  const subs = d && Array.isArray(d.subjects) ? d.subjects : [];
+  const avgs = subs.map(gSubjAvg).filter(x => x != null);
+  const overall = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
+  return `
+    <div onclick="switchTab('grades')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-1.5 hover:border-teal-600/60">
+      <h2 class="text-sm font-medium text-teal-300">Noten</h2>
+      <p class="text-lg font-semibold tabular-nums ${noteColorClass(overall)}">${overall != null ? "Ø " + fmtNote(overall) : "Keine Noten"}</p>
+      <p class="text-xs text-slate-400">${subs.length} Fächer erfasst</p>
+    </div>
+  `;
+}
+
+function moodSet(val) {
+  const today = gTodayIso();
+  const mood = readLocal("mood", {}) || {};
+  mood[today] = val;
+  localStorage.setItem("lifeos_mood", JSON.stringify(mood));
+  if (typeof Store !== "undefined" && Store && typeof Store.set === "function") {
+    Store.set("mood", mood);
+  }
+  if (activeTab === "start") renderStart();
+}
+
+function moodStartCard() {
+  const today = gTodayIso();
+  const mood = readLocal("mood", {}) || {};
+  const cur = mood[today] || null;
+  const opts = [
+    { k: "super", lbl: "😄 Super" },
+    { k: "ok", lbl: "🙂 Gut" },
+    { k: "mittel", lbl: "😐 Mittel" },
+    { k: "muede", lbl: "😴 Müde" }
+  ];
+  return `
+    <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="text-sm font-medium text-teal-300">Tages-Check-in</div>
+        <div class="text-xs text-slate-400">Wie fühlst du dich heute (${today.split("-").reverse().join(".")})?</div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        ${opts.map(o => `<button type="button" onclick="moodSet('${o.k}')" class="px-3 py-1.5 rounded-lg border text-sm ${cur === o.k ? "bg-teal-700 border-teal-600 text-white" : "border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800"}">${o.lbl}</button>`).join("")}
+      </div>
+    </div>
+  `;
+}
+
 function gEsc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -1546,7 +1982,10 @@ function renderGrades() {
     };
   });
 
-  app.querySelectorAll("[data-nt-del-ex]").forEach(btn => {
+  gradeCharts(state);
+  gfRender();
+
+    app.querySelectorAll("[data-nt-del-ex]").forEach(btn => {
     btn.onclick = async () => {
       const raw = btn.getAttribute("data-nt-del-ex") || "";
       const [sid, eid] = raw.split(":");
