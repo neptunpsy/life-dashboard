@@ -2479,6 +2479,256 @@
       return list;
     }
 
+    // GARMIN_SCORES_START
+    // ---------- Warnsignal, Bereitschaft, Disziplin ----------
+    // Erkennung geplanter Trainings im Kalender: Stichwoerter im Titel (hier anpassbar)
+    const PLAN_SPORTS = [
+      ["run", /\b(lauf|laufen|joggen|jogging|run|running|dauerlauf|intervalllauf|tempolauf)\b/i],
+      ["bike", /\b(rad|radfahren|radtour|rennrad|velo|velotour|bike|biken|cycling|rolle)\b/i],
+      ["swim", /\b(schwimmen|schwimm\w*|swim|swimming)\b/i],
+      ["other", /(kraft|oberk[oö]e?rper|unterk[oö]e?rper|ganzk[oö]e?rper|gym|workout|yoga|mobility|athletik)/i]
+    ];
+    const TRAININGSTAG_MIN = 20;   // Minuten, ab denen ein Tag als Trainingstag zaehlt
+
+    function moodScore(v) {
+      if (typeof v === "number") return clamp(Math.round((v - 1) * 25), 0, 100);
+      const m = { super: 100, ok: 75, mittel: 50, muede: 25 }[v];
+      return m == null ? null : m;
+    }
+    function localKey(d) {
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+
+    // Form = Fitness (42 Tage) minus Ermuedung (7 Tage), als 0-100 relativ zur Fitness (50 = ausgeglichen)
+    function formStats(p, last, first) {
+      const n = Math.round((Date.parse(last + "T00:00:00Z") - Date.parse(first + "T00:00:00Z")) / DAY) + 1;
+      if (!(n >= 14)) return null;
+      const loads = [];
+      for (let i = 0; i < n; i++) loads.push(dayLoad(p, addDays(first, i)));
+      const init = avg(loads.slice(0, Math.min(28, n)));
+      let atl = init, ctl = init;
+      const ka = 1 - Math.exp(-1 / 7), kc = 1 - Math.exp(-1 / 42);
+      for (const l of loads) { atl += (l - atl) * ka; ctl += (l - ctl) * kc; }
+      if (!(ctl > 0)) return null;
+      const form = ctl - atl;
+      return { atl, ctl, form, score: clamp(Math.round(50 + 100 * form / ctl), 0, 100) };
+    }
+
+    // Warnsignal: Punkte fuer Auffaelligkeiten (gelb 1, rot 2). 0-1 gruen, 2-3 gelb, ab 4 rot.
+    function warnsignal(p, ti, ls) {
+      const days = p.days, trig = [];
+      let evaluated = 0;
+      const add = (pts, txt) => trig.push({ pts, txt });
+
+      const h7 = nums(days.slice(Math.max(0, ti - 6), ti + 1).map(d => d.hrv));
+      const hb = nums(days.slice(Math.max(0, ti - 34), Math.max(0, ti - 6)).map(d => d.hrv));
+      if (h7.length >= 4 && hb.length >= 14) {
+        evaluated++;
+        const m = avg(hb), s = Math.max(sd(hb) || 0, Math.abs(m) * 0.05, 1), z = (avg(h7) - m) / s;
+        if (z < -1) add(z < -1.5 ? 2 : 1, "HRV im 7-Tage-Schnitt bei " + Math.round(avg(h7)) + " ms, " + fmtDe(-z, 1) + " Standardabweichungen unter deinem Normalwert (" + Math.round(m) + " ms).");
+      }
+      const r3 = nums(days.slice(Math.max(0, ti - 2), ti + 1).map(d => d.ruhepuls));
+      const rb = nums(days.slice(Math.max(0, ti - 30), Math.max(0, ti - 2)).map(d => d.ruhepuls));
+      if (r3.length >= 2 && rb.length >= 14) {
+        evaluated++;
+        const m = avg(rb), s = Math.max(sd(rb) || 0, Math.abs(m) * 0.05, 1), z = (avg(r3) - m) / s;
+        if (z > 1) add(z > 1.5 ? 2 : 1, "Ruhepuls im 3-Tage-Schnitt bei " + Math.round(avg(r3)) + " bpm, " + fmtDe(z, 1) + " Standardabweichungen über deinem Normalwert (" + Math.round(m) + " bpm).");
+      }
+      const s7 = nums(days.slice(Math.max(0, ti - 6), ti + 1).map(d => d.schlaf_h));
+      if (s7.length >= 4) {
+        evaluated++;
+        const deficit = SCHLAF_ZIEL - avg(s7);
+        if (deficit > 1) add(deficit > 2 ? 2 : 1, "Schlaf im 7-Tage-Schnitt bei " + fmtDe(avg(s7), 1) + " h, " + fmtDe(deficit, 1) + " h unter deinem Ziel.");
+      }
+      if (ls && ls.acwr != null) {
+        evaluated++;
+        if (ls.acwr > 1.3) add(ls.acwr > 1.5 ? 2 : 1, "Akut/Chronisch-Verhältnis bei " + fmtDe(ls.acwr, 2) + ": Du trainierst deutlich mehr als sonst.");
+      }
+      const rr = nums(recs(p).slice(Math.max(0, ti - 2), ti + 1).map(r => r && r.score));
+      if (rr.length >= 2) {
+        evaluated++;
+        const a = avg(rr);
+        if (a < 40) add(a < 25 ? 2 : 1, "Erholung seit mehreren Tagen niedrig (Schnitt " + Math.round(a) + ").");
+      }
+      const mood = readLocal("mood", {}) || {}, today = todayStr();
+      const end = mood[today] != null ? today : addDays(today, -1);
+      const ms = [0, 1, 2].map(i => moodScore(mood[addDays(end, -i)]));
+      if (ms.every(v => v != null)) {
+        evaluated++;
+        if (ms.every(v => v <= 25)) add(1, "Check-in an 3 Tagen in Folge auf müde oder schlecht.");
+      }
+
+      const pts = trig.reduce((a, t) => a + t.pts, 0);
+      const level = evaluated === 0 ? "none" : pts >= 4 ? "red" : pts >= 2 ? "yellow" : "green";
+      return { level, pts, trig, evaluated };
+    }
+
+    // Bereitschaft (0-100) mit Empfehlung; das Warnsignal begrenzt die Empfehlung
+    function readiness(rec, fs, mood, warn) {
+      const comps = [];
+      if (rec) comps.push({ k: "Erholung", w: 50, s: rec.score });
+      if (fs) comps.push({ k: "Form", w: 25, s: fs.score });
+      if (mood != null) comps.push({ k: "Check-in", w: 25, s: mood });
+      if (comps.length < 2) return null;
+      const score = Math.round(comps.reduce((a, c) => a + c.s * c.w, 0) / comps.reduce((a, c) => a + c.w, 0));
+      let rank = score >= 75 ? 3 : score >= 55 ? 2 : score >= 35 ? 1 : 0, capped = false;
+      const cap = warn.level === "red" ? 1 : warn.level === "yellow" ? 2 : 3;
+      if (rank > cap) { rank = cap; capped = true; }
+      return { score, comps, capped, text: ["Pause oder sehr locker", "Locker trainieren", "Normal trainieren", "Hart möglich"][rank] };
+    }
+
+    // Trainingsplan aus dem Kalender
+    function planMinutes(title, e) {
+      let m = /(\d+[.,]\d+)\s*(?:h|std)\b/i.exec(title);
+      if (m) return Math.round(parseFloat(m[1].replace(",", ".")) * 60);
+      m = /(\d{1,2})\s*(?:h|std)\s*(\d{1,2})?/i.exec(title);
+      if (m) return +m[1] * 60 + (m[2] ? +m[2] : 0);
+      m = /(\d{1,3})\s*(?:min|')/i.exec(title);
+      if (m) return +m[1];
+      if (e.end) { const d = (new Date(e.end) - new Date(e.start)) / 60000; if (d >= 15 && d <= 360) return Math.round(d); }
+      return null;
+    }
+    function planEvents() {
+      const cal = readLocal("calendar", null);
+      const evs = cal && Array.isArray(cal.events) ? cal.events : [];
+      const now = new Date(), out = [];
+      for (const e of evs) {
+        if (!e || e.allDay || !e.start) continue;
+        const title = String(e.title || "");
+        const sp = PLAN_SPORTS.find(x => x[1].test(title));
+        if (!sp) continue;
+        const s = new Date(e.start);
+        if (Number.isNaN(s.getTime())) continue;
+        const en = e.end ? new Date(e.end) : s;
+        out.push({ key: localKey(s) + "|" + title.trim().toLowerCase(), title, date: localKey(s), sport: sp[0], min: planMinutes(title, e), s, ended: en <= now });
+      }
+      return out.sort((a, b) => a.s - b.s);
+    }
+
+    // Disziplin (0-100): 50 % Erfuellung, 25 % Umfang, 25 % Konstanz (letzte 28 Tage)
+    function disziplin(p, plans, today) {
+      const from = addDays(today, -28);
+      const rf = readLocal("training_reflexion", {}) || {};
+      const win = plans.filter(x => x.date >= from && x.date <= today);
+      const used = new Set();
+      for (const pl of win) {
+        let best = -1;
+        p.acts.forEach((a, i) => {
+          if (used.has(i) || a.datum !== pl.date || a.sport !== pl.sport) return;
+          if (best < 0 || (a.dauer_min || 0) > (p.acts[best].dauer_min || 0)) best = i;
+        });
+        if (best >= 0) { used.add(best); pl.act = p.acts[best]; }
+        pl.rf = rf[pl.key] || null;
+      }
+      const past = win.filter(x => x.date < today);
+      let erf = null, umf = null, done = 0;
+      if (past.length) {
+        done = past.reduce((a, pl) => a + (pl.rf && pl.rf.s ? (pl.rf.s === "done" ? 1 : pl.rf.s === "partial" ? 0.5 : 0) : (pl.act ? 1 : 0)), 0);
+        erf = done / past.length;
+        const withMin = past.filter(pl => pl.min > 0);
+        if (withMin.length) {
+          let soll = 0, ist = 0;
+          for (const pl of withMin) {
+            soll += pl.min;
+            const st = pl.rf && pl.rf.s, d = pl.act ? (pl.act.dauer_min || 0) : 0;
+            const i = st === "skipped" ? 0 : (st === "done" && !pl.act) ? pl.min : (st === "partial" && !pl.act) ? pl.min * 0.5 : d;
+            ist += Math.min(i, pl.min);
+          }
+          umf = soll > 0 ? ist / soll : null;
+        }
+      }
+      const tdays = new Set(p.acts.filter(a => a.datum > from && a.datum <= today && (a.dauer_min || 0) >= TRAININGSTAG_MIN).map(a => a.datum));
+      const ziel = past.length >= 4 ? clamp(Math.round(past.length / 4), 2, 7) : 3;
+      const kon = p.acts.length ? Math.min(1, tdays.size / (ziel * 4)) : null;
+      const comps = [];
+      if (erf != null) comps.push({ k: "Erfüllung", w: 50, v: erf });
+      if (umf != null) comps.push({ k: "Umfang", w: 25, v: umf });
+      if (kon != null) comps.push({ k: "Konstanz", w: 25, v: kon });
+      const score = comps.length ? Math.round(100 * comps.reduce((a, c) => a + c.v * c.w, 0) / comps.reduce((a, c) => a + c.w, 0)) : null;
+      const pending = win.filter(pl => pl.ended && pl.date >= addDays(today, -7) && !(pl.rf && (pl.rf.s === "skipped" || (pl.rf.s && pl.rf.f != null)))).reverse().slice(0, 5);
+      return { score, erf, umf, kon, pastN: past.length, done, tdays: tdays.size, ziel: ziel * 4, pending };
+    }
+
+    function reflRow(pl) {
+      const k = esc(encodeURIComponent(pl.key));
+      const btn = (attr, val, label) => `<button type="button" data-refl="${k}" ${attr}="${val}" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 text-slate-200 hover:bg-slate-700">${label}</button>`;
+      const needStatus = !(pl.rf && pl.rf.s);
+      const q = needStatus
+        ? btn("data-st", "done", "Gemacht") + btn("data-st", "partial", "Teilweise") + btn("data-st", "skipped", "Nicht gemacht")
+        : `<span class="text-xs text-slate-400 self-center">Wie ging's?</span>` + btn("data-feel", "1", "Schwer") + btn("data-feel", "2", "Okay") + btn("data-feel", "3", "Gut");
+      return `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3 space-y-2">
+        <div class="min-w-0"><div class="text-sm truncate">${sportIcon(pl.sport)} ${esc(pl.title)}</div>
+          <div class="text-xs text-slate-400">${wday(pl.date)} ${dmy(pl.date)}, ${pl.act ? "Garmin: " + dur(pl.act.dauer_min) + " erkannt" : "keine Garmin-Aktivität erkannt"}</div></div>
+        <div class="flex flex-wrap gap-1.5">${q}</div></div>`;
+    }
+    function bar(label, v, extra) {
+      return `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3"><div class="text-xs text-slate-400">${label}</div>
+        <div class="text-xl font-semibold tabular-nums mt-0.5">${v == null ? "-" : Math.round(v * 100) + " %"}</div><div class="text-[11px] text-slate-400">${extra || ""}</div></div>`;
+    }
+
+    function warnCard(w) {
+      const meta = {
+        green: ["Grün", "bg-emerald-400", "Alles im normalen Bereich."],
+        yellow: ["Gelb", "bg-amber-400", "Etwas aufpassen."],
+        red: ["Rot", "bg-rose-500", "Zu viel, jetzt aufpassen."],
+        none: ["n/a", "bg-slate-600", "Noch zu wenig Daten."]
+      }[w.level];
+      const list = w.trig.length
+        ? `<ul class="space-y-1.5">${w.trig.map(x => `<li class="text-sm flex gap-2"><span class="mt-1.5 w-2 h-2 rounded-full shrink-0 ${x.pts === 2 ? "bg-rose-500" : "bg-amber-400"}"></span><span>${esc(x.txt)}</span></li>`).join("")}</ul>`
+        : (w.evaluated ? note("Keine Auffälligkeiten bei " + w.evaluated + " geprüften Werten.") : "");
+      return card("Warnsignal", "Prüft HRV, Ruhepuls, Schlaf, Belastung, Erholung und Check-in. Orientierungswert, keine medizinische Aussage.",
+        `<div class="flex items-center gap-3"><span class="w-5 h-5 rounded-full ${meta[1]}"></span><div><div class="text-2xl font-semibold">${meta[0]}</div><div class="text-xs text-slate-400">${meta[2]}</div></div></div>${list}`);
+    }
+    function readyCard(rd, fs) {
+      const inner = rd
+        ? `<div class="flex items-end gap-3"><div class="text-4xl font-semibold tabular-nums">${rd.score}</div><div class="pb-1"><div class="text-base font-medium">${rd.text}</div>${rd.capped ? `<div class="text-xs text-amber-300">Durch das Warnsignal begrenzt.</div>` : ""}</div></div>
+           <p class="text-xs text-slate-400">${rd.comps.map(c => c.k + " " + c.s).join(", ")}${fs ? ". Form = Fitness minus Ermüdung (" + fmtDe(fs.form, 0) + ")." : ""}</p>`
+        : note("Noch zu wenig Daten: Es braucht mindestens zwei von Erholung, Form und Check-in.");
+      return card("Bereitschaft", "Erholung 50 %, Form 25 %, Check-in 25 %. Gibt eine Empfehlung für heute.", inner);
+    }
+    function disCard(dz) {
+      const rows = dz.pending.map(reflRow).join("");
+      const hint = dz.pastN === 0 ? note("Im Kalender sind keine vergangenen Trainingstermine erkannt (Titel mit Lauf, Rad, Schwimmen, Kraft …). Bis dahin zählt nur die Konstanz.") : "";
+      const inner = `<div class="flex items-end gap-3"><div class="text-4xl font-semibold tabular-nums">${dz.score != null ? dz.score : "n/a"}</div><div class="pb-1 text-xs text-slate-400">letzte 28 Tage</div></div>${hint}
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          ${bar("Erfüllung", dz.erf, dz.pastN ? "erledigt " + fmtDe(dz.done, dz.done % 1 ? 1 : 0) + " von " + dz.pastN + " geplanten Einheiten" : "keine geplanten Einheiten")}
+          ${bar("Umfang", dz.umf, "geleistete gegenüber geplanter Dauer")}
+          ${bar("Konstanz", dz.kon, dz.tdays + " Trainingstage, Ziel " + dz.ziel)}
+        </div>
+        ${rows ? `<div class="space-y-2"><p class="text-sm font-medium text-slate-200">Offene Reflexion</p>${rows}</div>` : ""}`;
+      return card("Disziplin", "Erfüllung 50 %, Umfang 25 %, Konstanz 25 %. Geplant ist, was im Kalender steht, erledigt, was Garmin aufzeichnet oder du bestätigst.", inner,
+        dz.pending.length ? `<span class="text-xs px-2 py-0.5 rounded-full border border-amber-500/50 text-amber-300">${dz.pending.length} offen</span>` : "");
+    }
+
+    function scoreCards(p, ti, last, first, ls) {
+      if (ti < 0) return "";
+      const t = p.days[ti], today = todayStr();
+      const rec = recs(p)[ti];
+      const warn = warnsignal(p, ti, ls);
+      const fs = formStats(p, last, first);
+      const mm = readLocal("mood", {}) || {};
+      const mood = moodScore(mm[today]) != null ? moodScore(mm[today]) : moodScore(mm[t.datum]);
+      const rd = readiness(rec, fs, mood, warn);
+      const dz = disziplin(p, planEvents(), today);
+      return `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${warnCard(warn)}${readyCard(rd, fs)}</div>${disCard(dz)}`;
+    }
+    function initScores() {
+      const panel = document.getElementById("garmin-tab-panel");
+      if (!panel) return;
+      panel.addEventListener("click", ev => {
+        const b = ev.target && ev.target.closest ? ev.target.closest("[data-refl]") : null;
+        if (!b) return;
+        const patch = b.dataset.st ? { s: b.dataset.st } : (b.dataset.feel ? { f: Number(b.dataset.feel) } : null);
+        if (!patch) return;
+        const key = decodeURIComponent(b.dataset.refl);
+        const rf = Object.assign({}, readLocal("training_reflexion", {}) || {});
+        rf[key] = Object.assign({}, rf[key] || {}, patch, { t: new Date().toISOString() });
+        Store.set("training_reflexion", rf);   // lokal sofort, Cloud im Hintergrund
+        render(prep());
+      });
+    }
+    // GARMIN_SCORES_END
+
     // ---------- Seite aufbauen ----------
     function render(p) {
       const body = document.getElementById("ga-body");
@@ -2584,7 +2834,7 @@
         acts.length ? `<div class="space-y-2">${acts.slice(0, actLimit).map(actRow).join("")}</div>` + (acts.length > actLimit ? `<button type="button" data-more="1" class="w-full px-3 py-2 rounded-lg text-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Mehr anzeigen (${acts.length - actLimit} weitere)</button>` : "") : note("Keine Aktivitäten im Zeitraum."),
         `<span class="text-xs text-slate-400">${acts.length} Einheiten</span>`);
 
-      body.innerHTML = todayCard + `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${loadCard}${recCard}${sleepCard}${hrvCard}${bbCard}${stepsCard}</div>` + actCard;
+      body.innerHTML = todayCard + scoreCards(p, ti, last, first, ls) + `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${loadCard}${recCard}${sleepCard}${hrvCard}${bbCard}${stepsCard}</div>` + actCard;
 
       body.querySelectorAll("details[data-k]").forEach(el => el.addEventListener("toggle", () => {
         const k = decodeURIComponent(el.dataset.k);
@@ -2676,6 +2926,7 @@
       });
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initScores); else initScores();
 
     function loadGrades() {
       const d = readLocal("grades", null);
