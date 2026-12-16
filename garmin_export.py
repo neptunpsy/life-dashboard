@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 
 from garminconnect import Garmin
 
-TAGE = 84          # so viele Tage zurueck (84 = 12 Wochen, dauert ca. 3 bis 5 Minuten)
+TAGE = int(os.environ.get("SYNC_TAGE", "2"))        # so viele Tage zurueck (84 = 12 Wochen, dauert ca. 3 bis 5 Minuten)
 ICS_URL = ""       # optional: geheime iCal-Adresse deines Google Kalenders (in Anfuehrungszeichen)
 KALENDER_TAGE = 14 # so viele Tage voraus aus dem Kalender
 STORE = os.path.expanduser("~/.garminconnect")
