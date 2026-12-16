@@ -23,12 +23,24 @@ def anmelden():
         api.login(STORE)
         return api
     except Exception:
+        email = os.environ.get("GARMIN_EMAIL", "").strip()
+        pw = os.environ.get("GARMIN_PASSWORD", "")
+
+        if email and pw:
+            api = Garmin(email, pw)
+            api.login()
+            try:
+                os.makedirs(STORE, exist_ok=True)
+                api.garth.dump(STORE)
+            except Exception:
+                pass
+            return api
+
         email = input("Garmin E-Mail: ")
         pw = getpass.getpass("Passwort: ")
         api = Garmin(email, pw, prompt_mfa=lambda: input("MFA-Code: "))
         api.login(STORE)
         return api
-
 
 def sicher(fn, *a):
     """Ruft eine Garmin-Methode auf, gibt bei Fehlern None zurueck."""
