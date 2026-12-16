@@ -1319,6 +1319,94 @@
       renderStart();
     }
 
+    // ---- Noten: Statistiken und Diagramme ----
+    const gCharts = {};
+    function gMk(id, cfg) {
+      const el = document.getElementById(id); if (!el) return;
+      if (gCharts[id]) gCharts[id].destroy();
+      gCharts[id] = new Chart(el, cfg);
+    }
+    function gAx(vals) {
+      return {
+        x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
+        y: { min: Math.min(3, Math.floor(Math.min(...vals))), max: 6, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } }
+      };
+    }
+    function gClassAvg(s) {
+      const wc = s.exams.filter(e => e.grade != null && e.avg != null), w = wc.reduce((x, e) => x + e.weight, 0);
+      return w ? wc.reduce((x, e) => x + e.avg * e.weight, 0) / w : null;
+    }
+    function gOverallSeries(d) {
+      const dates = [...new Set(d.subjects.flatMap(s => s.exams.filter(e => e.grade != null).map(e => e.date)))].sort();
+      return dates.map(dt => {
+        const avgs = d.subjects.map(s => gAvg({ exams: s.exams.filter(e => e.grade != null && e.date <= dt) })).filter(x => x != null);
+        return { date: dt, v: avgs.reduce((a, b) => a + b, 0) / avgs.length };
+      });
+    }
+
+    function gradeStats(s) {
+      const ex = s.exams.filter(e => e.grade != null).sort((a, b) => a.date.localeCompare(b.date));
+      if (!ex.length) return "";
+      const a = gAvg(s), w = ex.reduce((x, e) => x + e.weight, 0), cl = gClassAvg(s), diff = cl != null ? a - cl : null;
+      const best = ex.reduce((m, e) => e.grade > m.grade ? e : m), worst = ex.reduce((m, e) => e.grade < m.grade ? e : m);
+      let trend = "–";
+      if (ex.length >= 3) {
+        const avg = l => l.reduce((x, e) => x + e.grade * e.weight, 0) / l.reduce((x, e) => x + e.weight, 0);
+        const df = avg(ex.slice(-2)) - avg(ex.slice(0, -2));
+        trend = df > 0.15 ? "↑ steigend" : df < -0.15 ? "↓ fallend" : "→ stabil";
+      }
+      const cell = (l, v, c = "") => `<div><div class="text-xs text-slate-400">${l}</div><div class="font-semibold tabular-nums ${c}">${v}</div></div>`;
+      return `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-3">
+        ${cell("Ø", gFmt(a), gColor(a))}
+        ${cell("Klassen-Ø", cl != null ? cl.toFixed(3) : "–")}
+        ${cell("Differenz zur Klasse", diff != null ? (diff > 0 ? "+" : "") + diff.toFixed(2) : "–", diff == null ? "" : diff >= 0 ? "text-emerald-400" : "text-rose-400")}
+        ${cell("Trend", trend)}
+        ${cell("Beste Note", best.grade)}
+        ${cell("Schlechteste Note", worst.grade, worst.grade < 4 ? "text-rose-400" : "")}
+        ${cell("Prüfungen", ex.length + " (Gewicht " + (Math.round(w * 100) / 100) + ")")}
+        ${cell("Letzte Note", ex[ex.length - 1].grade)}</div>
+        <div class="relative h-56 mb-3"><canvas id="gch-${s.id}"></canvas></div>`;
+    }
+
+    function gradeOverviewCard(d) {
+      const n = d.subjects.filter(s => gAvg(s) != null).length;
+      if (!n) return "";
+      return `<div class="grid lg:grid-cols-2 gap-4">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5"><div class="text-sm font-medium text-teal-300 mb-2">Verlauf Gesamtschnitt</div><div class="relative h-60"><canvas id="gch-all"></canvas></div></div>
+        <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5"><div class="text-sm font-medium text-teal-300 mb-2">Fächer: mein Ø gegen Klassen-Ø</div><div class="relative" style="height:${Math.max(240, n * 34)}px"><canvas id="gch-cmp"></canvas></div></div></div>`;
+    }
+
+    function gradeChart(sid) {
+      const d = gData(); if (!d) return;
+      const s = d.subjects.find(x => x.id === sid); if (!s) return;
+      const ex = s.exams.filter(e => e.grade != null).sort((a, b) => a.date.localeCompare(b.date));
+      if (!ex.length) return;
+      let W = 0, S = 0;
+      const run = ex.map(e => { W += e.weight; S += e.grade * e.weight; return +(S / W).toFixed(3); });
+      const vals = [...ex.map(e => e.grade), ...ex.map(e => e.avg).filter(x => x != null)];
+      gMk("gch-" + sid, { type: "line", data: { labels: ex.map(e => gDate(e.date).slice(0, 5)), datasets: [
+        { label: "Note", data: ex.map(e => e.grade), borderColor: "#14b8a6", backgroundColor: "#14b8a6", tension: 0.2, pointRadius: 5 },
+        { label: "Mein Ø", data: run, borderColor: "#f59e0b", borderDash: [6, 4], pointRadius: 0, stepped: true },
+        { label: "Klasse", data: ex.map(e => e.avg), borderColor: "#64748b", backgroundColor: "#64748b", showLine: false, pointStyle: "rectRot", pointRadius: 5 }
+      ] }, options: { maintainAspectRatio: false, scales: gAx(vals), plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 10 } } } } });
+    }
+
+    function gradeCharts(d) {
+      const ser = gOverallSeries(d);
+      if (ser.length) gMk("gch-all", { type: "line", data: { labels: ser.map(x => gDate(x.date).slice(0, 5)), datasets: [
+        { label: "Gesamtschnitt", data: ser.map(x => +x.v.toFixed(3)), borderColor: "#14b8a6", backgroundColor: "#14b8a6", tension: 0.2, pointRadius: 4 }
+      ] }, options: { maintainAspectRatio: false, scales: gAx(ser.map(x => x.v)), plugins: { legend: { display: false } } } });
+      const subs = d.subjects.filter(s => gAvg(s) != null);
+      if (subs.length) {
+        const lo = Math.min(3, Math.floor(Math.min(...subs.map(gAvg))));
+        gMk("gch-cmp", { type: "bar", data: { labels: subs.map(s => s.name), datasets: [
+          { label: "Mein Ø", data: subs.map(s => +gAvg(s).toFixed(3)), backgroundColor: "#14b8a6" },
+          { label: "Klassen-Ø", data: subs.map(s => { const c = gClassAvg(s); return c == null ? null : +c.toFixed(3); }), backgroundColor: "#64748b" }
+        ] }, options: { indexAxis: "y", maintainAspectRatio: false, scales: { x: { min: lo, max: 6, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } }, y: { ticks: { color: "#cbd5e1" }, grid: { display: false } } }, plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 10 } } } } });
+      }
+      d.subjects.forEach(s => { if (gradeOpen[s.id]) gradeChart(s.id); });
+    }
+
     function renderGrades() {
       const app = document.getElementById("app"), d = gData();
       if (!d) {
@@ -1353,9 +1441,9 @@
             : `<input inputmode="decimal" placeholder="Note" onchange="gradeSet('${s.id}','${e.id}',this.value)" class="w-16 rounded bg-slate-950 border border-slate-700 px-1.5 py-0.5 text-right text-slate-100">`}
           <button onclick="gradeDelExam('${s.id}','${e.id}')" class="text-slate-500 hover:text-rose-400">×</button></div>`).join("");
         const inp = "rounded bg-slate-950 border border-slate-700 px-2 py-1 text-slate-100 text-sm";
-        return `<details ${gradeOpen[s.id] ? "open" : ""} ontoggle="gradeOpen['${s.id}']=this.open" class="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+        return `<details ${gradeOpen[s.id] ? "open" : ""} ontoggle="gradeOpen['${s.id}']=this.open;if(this.open)gradeChart('${s.id}')" class="rounded-2xl border border-slate-800 bg-slate-900 p-4">
           <summary class="flex items-center justify-between cursor-pointer"><span class="font-medium">${gEsc(s.name)}</span><span class="font-semibold tabular-nums ${gColor(a)}">${gFmt(a)}</span></summary>
-          <div class="mt-3">${rows || `<p class="text-sm text-slate-500">Noch keine Prüfungen.</p>`}
+          <div class="mt-3">${gradeStats(s)}${rows || `<p class="text-sm text-slate-500">Noch keine Prüfungen.</p>`}
             <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-800">
               <input id="gd-${s.id}" type="date" class="${inp}"><input id="gt-${s.id}" placeholder="Thema" class="${inp} flex-1 min-w-32">
               <input id="gg-${s.id}" inputmode="decimal" placeholder="Note" class="${inp} w-16"><input id="gw-${s.id}" inputmode="decimal" value="1" class="${inp} w-14" title="Gewicht">
@@ -1370,9 +1458,10 @@
           <span class="text-slate-400">Gewicht der nächsten Prüfung</span><input id="gc-w" value="1" inputmode="decimal" oninput="gradeCalc()" class="w-14 rounded bg-slate-950 border border-slate-700 px-2 py-1 text-slate-100"></div>
         <p id="gc-out" class="text-sm text-slate-200"></p></div>`;
 
-      app.innerHTML = `<div class="space-y-5 max-w-3xl">${cards}${pendCard}<div class="space-y-3">${subs}</div>
+      app.innerHTML = `<div class="space-y-5 max-w-3xl">${cards}${gradeOverviewCard(d)}${pendCard}<div class="space-y-3">${subs}</div>
         <button onclick="gradeAddSubject()" class="px-3 py-1.5 rounded-lg border border-slate-700 text-sm text-slate-300 hover:bg-slate-800">+ Fach hinzufügen</button>${calc}</div>`;
       gradeCalc();
+      gradeCharts(d);
     }
 
     function renderStart() {
