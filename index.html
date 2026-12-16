@@ -49,10 +49,11 @@
       <span id="g2-meta" class="g2-meta"></span>
     </div>
     <div class="g2-ranges" role="group" aria-label="Zeitraum">
-      <button type="button" class="g2-range" data-days="7">7</button>
-      <button type="button" class="g2-range" data-days="14">14</button>
-      <button type="button" class="g2-range" data-days="30">30</button>
-      <button type="button" class="g2-range is-active" data-days="84">84</button>
+      <button type="button" class="g2-range" data-days="7">7 Tage</button>
+      <button type="button" class="g2-range" data-days="30">30 Tage</button>
+      <button type="button" class="g2-range is-active" data-days="90">3 Monate</button>
+      <button type="button" class="g2-range" data-days="365">1 Jahr</button>
+      <button type="button" class="g2-range" data-days="all">Alltime</button>
     </div>
   </div>
 
@@ -71,7 +72,7 @@
           <span class="g2-eyebrow">BELASTUNG</span>
           <span id="g2-acwr" class="g2-pill"></span>
         </div>
-        <div id="g2-load-bars" class="g2-bars"></div>
+        <div id="g2-load-squares" class="g2-squares"></div>
       </article>
 
       <article class="g2-card">
@@ -89,8 +90,8 @@
           <span class="g2-eyebrow">SCHLAF</span>
           <span id="g2-sleep-head" class="g2-meta"></span>
         </div>
-        <div class="g2-goal-note">Ziellinie: 8.0 h</div>
-        <div id="g2-sleep-bars" class="g2-bars"></div>
+        <div class="g2-goal-note">Ziellinie: 8,0 h</div>
+        <div id="g2-sleep-squares" class="g2-squares"></div>
       </article>
 
       <article class="g2-card">
@@ -99,12 +100,12 @@
           <span id="g2-hrv-rhr-head" class="g2-meta"></span>
         </div>
         <div id="g2-hrv-band-chart" class="g2-band-box"></div>
-        <div id="g2-hrv-rhr-list" class="g2-bars g2-bars-compact"></div>
       </article>
     </div>
   </div>
 </section>
 <!-- GARMIN_UI_V2_END -->
+
 
   <nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 border-t border-slate-800 grid grid-cols-7 text-[11px] z-20"></nav>
 
@@ -1807,6 +1808,8 @@
 
 
 
+
+
 <!-- GARMIN_UI_V2_SCRIPT_START -->
 <style>
   .g2-wrap.hidden {
@@ -1850,6 +1853,7 @@
   }
   .g2-ranges {
     display: inline-flex;
+    flex-wrap: wrap;
     gap: 6px;
   }
   .g2-range {
@@ -1858,7 +1862,7 @@
     border: 1px solid rgba(148, 163, 184, 0.25);
     background: rgba(15, 29, 53, 0.8);
     color: #cbd5e1;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;
   }
@@ -1977,59 +1981,50 @@
     color: #7dd3fc;
     margin-bottom: 8px;
   }
-  .g2-bars {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 240px;
+  .g2-squares {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    gap: 8px;
+    max-height: 270px;
     overflow-y: auto;
     padding-right: 2px;
   }
-  .g2-bars-compact {
-    max-height: 150px;
-    margin-top: 10px;
-  }
-  .g2-bar-line {
-    display: grid;
-    grid-template-columns: 64px 1fr auto;
+  .g2-sq {
+    padding: 8px 6px;
+    border-radius: 9px;
+    background: rgba(7, 17, 33, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 8px;
-    font-size: 0.78rem;
+    justify-content: center;
+    gap: 2px;
   }
-  .g2-bar-lbl {
-    color: #cbd5e1;
-    white-space: nowrap;
-  }
-  .g2-track {
-    position: relative;
-    height: 9px;
-    border-radius: 999px;
-    background: rgba(148, 163, 184, 0.14);
-    overflow: hidden;
-  }
-  .g2-goal-line {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    background: rgba(250, 204, 21, 0.85);
-    z-index: 2;
-  }
-  .g2-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #0284c7, #38bdf8);
-  }
-  .g2-fill.sleep {
-    background: linear-gradient(90deg, #0d9488, #2dd4bf);
-  }
-  .g2-fill.hrv {
-    background: linear-gradient(90deg, #2563eb, #818cf8);
-  }
-  .g2-bar-val {
-    color: #e2e8f0;
+  .g2-sq-top {
+    font-size: 0.7rem;
+    color: #94a3b8;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+  }
+  .g2-sq-num {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+  }
+  .g2-sq-num.load {
+    color: #38bdf8;
+  }
+  .g2-sq-num.sleep-ok {
+    color: #2dd4bf;
+  }
+  .g2-sq-num.sleep-low {
+    color: #fbbf24;
+  }
+  .g2-sq-sub {
+    font-size: 0.67rem;
+    color: #64748b;
   }
   .g2-band-box {
     padding: 8px;
@@ -2039,11 +2034,12 @@
   }
   .g2-band-legend {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 8px;
     font-size: 0.72rem;
     color: #94a3b8;
-    margin-top: 4px;
+    margin-top: 6px;
   }
   .g2-act-list {
     display: flex;
@@ -2088,8 +2084,9 @@
 </style>
 <script>
   (function () {
-    let daysWindow = 84;
+    let rangeSpec = 90; // Zahl (Tage) oder "all"
     let cachedBody = null;
+    const openActIds = new Set();
 
     function readBodyLocal() {
       try {
@@ -2193,63 +2190,123 @@
       return score;
     }
 
-    function renderHrvBandSvg(sliceDays, baseHrv) {
+    function rangeLabel() {
+      if (rangeSpec === "all") return "Alltime";
+      if (rangeSpec === 7) return "7 Tage";
+      if (rangeSpec === 30) return "30 Tage";
+      if (rangeSpec === 90) return "3 Monate";
+      if (rangeSpec === 365) return "1 Jahr";
+      return `${rangeSpec} Tage`;
+    }
+
+    function sliceByRange(days) {
+      if (rangeSpec === "all") return days;
+      const n = Number(rangeSpec) || 90;
+      return days.slice(-n);
+    }
+
+    function renderHrvAndRhrDualSvg(sliceDays, baseHrv) {
       const pts = sliceDays
-        .filter((d) => typeof d.hrv === "number" && !Number.isNaN(d.hrv))
-        .slice(-28);
+        .filter((d) => (typeof d.hrv === "number" && !Number.isNaN(d.hrv)) || (typeof d.ruhepuls === "number" && !Number.isNaN(d.ruhepuls)))
+        .slice(-45);
       if (!pts.length) {
-        return "<div class='g2-meta'>Keine HRV-Werte im Zeitraum.</div>";
+        return "<div class='g2-meta'>Keine HRV- oder Ruhepuls-Werte im Zeitraum.</div>";
       }
-      const w = 420;
-      const h = 112;
-      const padL = 6;
-      const padR = 6;
-      const padT = 10;
-      const padB = 14;
+
+      const w = 460;
+      const h = 195;
+      const padL = 34;
+      const padR = 36;
+      const padT = 14;
+      const padB = 26;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
 
-      const vals = pts.map((p) => Number(p.hrv));
-      const baseVal = typeof baseHrv === "number" ? baseHrv : avg(vals);
-      const bandLow = baseVal != null ? baseVal * 0.88 : Math.min(...vals);
-      const bandHigh = baseVal != null ? baseVal * 1.12 : Math.max(...vals);
-      const minY = Math.max(0, Math.min(...vals, bandLow) - 6);
-      const maxY = Math.max(...vals, bandHigh) + 6;
-      const spanY = Math.max(1, maxY - minY);
+      const rhrVals = pts.map((p) => Number(p.ruhepuls)).filter((v) => !Number.isNaN(v) && v > 0);
+      const hrvVals = pts.map((p) => Number(p.hrv)).filter((v) => !Number.isNaN(v) && v > 0);
 
-      const yOf = (v) => padT + plotH - ((v - minY) / spanY) * plotH;
+      const minHr = rhrVals.length ? Math.max(35, Math.floor((Math.min(...rhrVals) - 4) / 5) * 5) : 45;
+      const maxHr = rhrVals.length ? Math.ceil((Math.max(...rhrVals) + 4) / 5) * 5 : 85;
+      const spanHr = Math.max(5, maxHr - minHr);
+
+      const baseVal = typeof baseHrv === "number" ? baseHrv : (hrvVals.length ? avg(hrvVals) : null);
+      const bandLow = baseVal != null ? baseVal * 0.88 : (hrvVals.length ? Math.min(...hrvVals) : 30);
+      const bandHigh = baseVal != null ? baseVal * 1.12 : (hrvVals.length ? Math.max(...hrvVals) : 90);
+      const minHrv = hrvVals.length ? Math.max(0, Math.floor((Math.min(...hrvVals, bandLow) - 5) / 10) * 10) : 20;
+      const maxHrv = hrvVals.length ? Math.ceil((Math.max(...hrvVals, bandHigh) + 5) / 10) * 10 : 100;
+      const spanHrv = Math.max(10, maxHrv - minHrv);
+
       const xOf = (idx) => pts.length === 1 ? padL + plotW / 2 : padL + (idx / (pts.length - 1)) * plotW;
+      const yHr = (v) => padT + plotH - ((v - minHr) / spanHr) * plotH;
+      const yHrv = (v) => padT + plotH - ((v - minHrv) / spanHrv) * plotH;
 
-      const bandTopY = yOf(bandHigh);
-      const bandBotY = yOf(bandLow);
-      const bandHeight = Math.max(4, bandBotY - bandTopY);
-      const baseLineY = baseVal != null ? yOf(baseVal) : null;
+      const hrTicks = [minHr, minHr + spanHr * 0.5, maxHr].map((v) => Math.round(v));
+      const hrvTicks = [minHrv, minHrv + spanHrv * 0.5, maxHrv].map((v) => Math.round(v));
 
-      const polyPts = pts.map((p, i) => `${xOf(i).toFixed(1)},${yOf(Number(p.hrv)).toFixed(1)}`).join(" ");
-      const lastPt = pts[pts.length - 1];
-      const lx = xOf(pts.length - 1).toFixed(1);
-      const ly = yOf(Number(lastPt.hrv)).toFixed(1);
+      const gridLines = hrTicks.map((tv) => {
+        const yy = yHr(tv).toFixed(1);
+        return `
+          <line x1="${padL}" y1="${yy}" x2="${w - padR}" y2="${yy}" stroke="rgba(148, 163, 184, 0.14)" stroke-width="1" />
+          <text x="${padL - 5}" y="${(Number(yy) + 3).toFixed(1)}" fill="#f59e0b" font-size="9.5" text-anchor="end">${tv}</text>
+        `;
+      }).join("");
+
+      const rightLabels = hrvTicks.map((tv) => {
+        const yy = yHrv(tv).toFixed(1);
+        return `<text x="${w - padR + 5}" y="${(Number(yy) + 3).toFixed(1)}" fill="#818cf8" font-size="9.5" text-anchor="start">${tv}</text>`;
+      }).join("");
+
+      const bandTop = yHrv(bandHigh);
+      const bandBot = yHrv(bandLow);
+      const bandH = Math.max(4, bandBot - bandTop);
+
+      const hrvLinePts = pts
+        .map((p, i) => (typeof p.hrv === "number" && !Number.isNaN(p.hrv)) ? `${xOf(i).toFixed(1)},${yHrv(Number(p.hrv)).toFixed(1)}` : null)
+        .filter(Boolean)
+        .join(" ");
+
+      const hrLinePts = pts
+        .map((p, i) => (typeof p.ruhepuls === "number" && !Number.isNaN(p.ruhepuls)) ? `${xOf(i).toFixed(1)},${yHr(Number(p.ruhepuls)).toFixed(1)}` : null)
+        .filter(Boolean)
+        .join(" ");
+
+      const step = Math.max(1, Math.floor(pts.length / 6));
+      const xTicks = [];
+      for (let i = 0; i < pts.length; i += step) xTicks.push(i);
+      if (xTicks[xTicks.length - 1] !== pts.length - 1) xTicks.push(pts.length - 1);
+
+      const xAxisHtml = xTicks.map((idx) => {
+        const xx = xOf(idx).toFixed(1);
+        const lbl = String(pts[idx].datum || "").slice(5).split("-").reverse().join(".");
+        return `
+          <line x1="${xx}" y1="${padT + plotH}" x2="${xx}" y2="${padT + plotH + 4}" stroke="rgba(148, 163, 184, 0.45)" stroke-width="1" />
+          <text x="${xx}" y="${h - 5}" fill="#94a3b8" font-size="9.5" text-anchor="middle">${lbl}</text>
+        `;
+      }).join("");
+
+      const last = pts[pts.length - 1];
 
       return `
-        <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="HRV Verlauf und Baseline-Band">
-          <rect x="${padL}" y="${bandTopY.toFixed(1)}" width="${plotW}" height="${bandHeight.toFixed(1)}"
-            rx="4" fill="rgba(56, 189, 248, 0.16)" />
-          ${baseLineY != null ? `<line x1="${padL}" y1="${baseLineY.toFixed(1)}" x2="${w - padR}" y2="${baseLineY.toFixed(1)}" stroke="rgba(125, 211, 252, 0.55)" stroke-dasharray="4 3" stroke-width="1.2" />` : ""}
-          <polyline fill="none" stroke="#818cf8" stroke-width="2.2" stroke-linejoin="round" points="${polyPts}" />
-          <circle cx="${lx}" cy="${ly}" r="4" fill="#38bdf8" stroke="#071121" stroke-width="1.5" />
-          <text x="${padL}" y="${h - 2}" fill="#94a3b8" font-size="10">${String(pts[0].datum || "").slice(5)}</text>
-          <text x="${w - padR}" y="${h - 2}" fill="#94a3b8" font-size="10" text-anchor="end">${String(lastPt.datum || "").slice(5)}</text>
+        <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="HRV und Ruhepuls Verlauf">
+          <rect x="${padL}" y="${bandTop.toFixed(1)}" width="${plotW}" height="${bandH.toFixed(1)}"
+            rx="3" fill="rgba(129, 140, 248, 0.14)" />
+          ${gridLines}
+          ${rightLabels}
+          <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="rgba(148, 163, 184, 0.3)" stroke-width="1" />
+          ${xAxisHtml}
+          ${hrLinePts ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2" stroke-linejoin="round" points="${hrLinePts}" />` : ""}
+          ${hrvLinePts ? `<polyline fill="none" stroke="#818cf8" stroke-width="2.2" stroke-linejoin="round" points="${hrvLinePts}" />` : ""}
         </svg>
         <div class="g2-band-legend">
-          <span>Blaues Band: Baseline-Bereich (±12%)</span>
-          <span>Letzter HRV: <strong>${lastPt.hrv} ms</strong> (Ø ${baseVal != null ? Math.round(baseVal) : "-"} ms)</span>
+          <span><strong style="color:#818cf8">— HRV (rechts, ms)</strong> · Band = Baseline</span>
+          <span><strong style="color:#f59e0b">— Ruhepuls (links, bpm)</strong></span>
+          <span>Aktuell: ${last.hrv ?? "-"} ms / ${last.ruhepuls ?? "-"} bpm</span>
         </div>
       `;
     }
 
     function isGarminActive() {
-      if (typeof activeTab === "string") return activeTab === "body";
-      return false;
+      return typeof activeTab === "string" && activeTab === "body";
     }
 
     function syncVisibility() {
@@ -2278,12 +2335,11 @@
       const todayEl = document.getElementById("g2-today-body");
       const todayDateEl = document.getElementById("g2-today-date");
       const metaEl = document.getElementById("g2-meta");
-      const loadBarsEl = document.getElementById("g2-load-bars");
+      const loadSqEl = document.getElementById("g2-load-squares");
       const acwrEl = document.getElementById("g2-acwr");
-      const sleepBarsEl = document.getElementById("g2-sleep-bars");
+      const sleepSqEl = document.getElementById("g2-sleep-squares");
       const sleepHeadEl = document.getElementById("g2-sleep-head");
       const hrvBandEl = document.getElementById("g2-hrv-band-chart");
-      const hrvRhrEl = document.getElementById("g2-hrv-rhr-list");
       const hrvRhrHeadEl = document.getElementById("g2-hrv-rhr-head");
       const actListEl = document.getElementById("g2-act-list");
       const actMetaEl = document.getElementById("g2-act-meta");
@@ -2297,7 +2353,7 @@
 
       const days = Array.isArray(data.taeglich) ? [...data.taeglich] : [];
       days.sort((a, b) => String(a.datum || "").localeCompare(String(b.datum || "")));
-      const sliceDays = days.slice(-daysWindow);
+      const sliceDays = sliceByRange(days);
       const latest = days.length ? days[days.length - 1] : {};
       const base28 = days.slice(-28);
 
@@ -2326,7 +2382,7 @@
       const rec = recoveryScore(latest, bHrv, bRhr);
       const recDelta = deltaInfo(rec, 75, false);
 
-      if (metaEl) metaEl.textContent = `Stand: ${data.erzeugt || "-"} · ${daysWindow} Tage`;
+      if (metaEl) metaEl.textContent = `Stand: ${data.erzeugt || "-"} · ${rangeLabel()}`;
       if (todayDateEl) todayDateEl.textContent = latest.datum || "";
 
       const dSleep = deltaInfo(latest.schlaf_h, bSleep, false);
@@ -2361,15 +2417,15 @@
             </span>
           </div>
           <div class="g2-kv-row">
-            <span class="g2-kv-label">Schlaf (vs. Ø)</span>
+            <span class="g2-kv-label">Schlaf (vs. Baseline)</span>
             <span class="g2-kv-right"><span class="g2-kv-val">${fmtDe(latest.schlaf_h, 1)} h</span><span class="g2-delta ${dSleep.cls}">${dSleep.text}</span></span>
           </div>
           <div class="g2-kv-row">
-            <span class="g2-kv-label">HRV (vs. Ø)</span>
+            <span class="g2-kv-label">HRV (vs. Baseline)</span>
             <span class="g2-kv-right"><span class="g2-kv-val">${latest.hrv != null ? latest.hrv + " ms" : "-"}</span><span class="g2-delta ${dHrv.cls}">${dHrv.text}</span></span>
           </div>
           <div class="g2-kv-row">
-            <span class="g2-kv-label">Ruhepuls (vs. Ø)</span>
+            <span class="g2-kv-label">Ruhepuls (vs. Baseline)</span>
             <span class="g2-kv-right"><span class="g2-kv-val">${latest.ruhepuls != null ? latest.ruhepuls + " bpm" : "-"}</span><span class="g2-delta ${dRhr.cls}">${dRhr.text}</span></span>
           </div>
           <div class="g2-kv-row">
@@ -2392,6 +2448,7 @@
         }
       }
 
+      // Belastung als Squares pro Woche
       const weekMap = new Map();
       for (const d of sliceDays) {
         const dtStr = String(d.datum || "").slice(0, 10);
@@ -2404,21 +2461,19 @@
         weekMap.set(wkKey, (weekMap.get(wkKey) || 0) + (loadByDay.get(dtStr) || 0));
       }
       const weeks = [...weekMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-      const maxWk = Math.max(100, ...weeks.map(([, v]) => v));
-
-      if (loadBarsEl) {
-        loadBarsEl.innerHTML = weeks.map(([wk, val]) => {
-          const pct = Math.min(100, Math.round((val / maxWk) * 100));
-          return `
-            <div class="g2-bar-line">
-              <span class="g2-bar-lbl">W ${wk.slice(5)}</span>
-              <div class="g2-track"><div class="g2-fill" style="width:${pct}%"></div></div>
-              <span class="g2-bar-val">${Math.round(val)}</span>
-            </div>
-          `;
-        }).join("");
+      if (loadSqEl) {
+        loadSqEl.innerHTML = weeks.length
+          ? weeks.map(([wk, val]) => `
+              <div class="g2-sq">
+                <span class="g2-sq-top">W ${wk.slice(5).split("-").reverse().join(".")}</span>
+                <span class="g2-sq-num load">${Math.round(val)}</span>
+                <span class="g2-sq-sub">Load</span>
+              </div>
+            `).join("")
+          : "<div class='g2-meta'>Keine Belastungsdaten im Zeitraum.</div>";
       }
 
+      // Schlaf als Squares pro Nacht
       const avgSleepSlice = avg(sliceDays.map((d) => d.schlaf_h));
       const scoreSlice = sleepScore(avgSleepSlice);
       if (sleepHeadEl) {
@@ -2426,48 +2481,36 @@
           ? `Ø ${fmtDe(avgSleepSlice, 1)}h · Score ${scoreSlice ?? "-"}`
           : "";
       }
-      if (sleepBarsEl) {
-        const goalScaleMax = 9.5;
-        const goalPct = Math.min(98, Math.round((8.0 / goalScaleMax) * 100));
-        sleepBarsEl.innerHTML = sliceDays.slice(-21).map((d) => {
-          const h = typeof d.schlaf_h === "number" ? d.schlaf_h : 0;
-          const pct = Math.min(100, Math.round((h / goalScaleMax) * 100));
-          return `
-            <div class="g2-bar-line">
-              <span class="g2-bar-lbl">${String(d.datum || "").slice(5)}</span>
-              <div class="g2-track">
-                <span class="g2-goal-line" style="left:${goalPct}%" title="Ziellinie 8,0 h"></span>
-                <div class="g2-fill sleep" style="width:${pct}%"></div>
-              </div>
-              <span class="g2-bar-val">${typeof d.schlaf_h === "number" ? fmtDe(d.schlaf_h, 1) + "h" : "-"}</span>
-            </div>
-          `;
-        }).join("");
+      if (sleepSqEl) {
+        const sleepItems = [...sliceDays].reverse();
+        sleepSqEl.innerHTML = sleepItems.length
+          ? sleepItems.map((d) => {
+              const h = typeof d.schlaf_h === "number" && !Number.isNaN(d.schlaf_h) ? d.schlaf_h : null;
+              const sc = sleepScore(h);
+              const cls = h == null ? "" : h >= 7.5 ? "sleep-ok" : "sleep-low";
+              const dayLbl = String(d.datum || "").slice(5).split("-").reverse().join(".");
+              return `
+                <div class="g2-sq">
+                  <span class="g2-sq-top">${dayLbl}</span>
+                  <span class="g2-sq-num ${cls}">${h != null ? fmtDe(h, 1) + "h" : "-"}</span>
+                  <span class="g2-sq-sub">${sc != null ? "Score " + sc : ""}</span>
+                </div>
+              `;
+            }).join("")
+          : "<div class='g2-meta'>Keine Schlafdaten im Zeitraum.</div>";
       }
 
+      // HRV & Ruhepuls Diagramm
       const avgHrvSlice = avg(sliceDays.map((d) => d.hrv));
       const avgRhrSlice = avg(sliceDays.map((d) => d.ruhepuls));
       if (hrvRhrHeadEl) {
-        hrvRhrHeadEl.textContent = `Ø HRV ${avgHrvSlice != null ? Math.round(avgHrvSlice) : "-"} · Ø RHR ${avgRhrSlice != null ? Math.round(avgRhrSlice) : "-"}`;
+        hrvRhrHeadEl.textContent = `Ø HRV ${avgHrvSlice != null ? Math.round(avgHrvSlice) : "-"} ms · Ø RHR ${avgRhrSlice != null ? Math.round(avgRhrSlice) : "-"} bpm`;
       }
       if (hrvBandEl) {
-        hrvBandEl.innerHTML = renderHrvBandSvg(sliceDays, bHrv);
-      }
-      if (hrvRhrEl) {
-        const maxHrv = Math.max(80, ...sliceDays.map((d) => Number(d.hrv) || 0));
-        hrvRhrEl.innerHTML = sliceDays.slice(-14).map((d) => {
-          const hv = Number(d.hrv) || 0;
-          const pct = Math.min(100, Math.round((hv / maxHrv) * 100));
-          return `
-            <div class="g2-bar-line">
-              <span class="g2-bar-lbl">${String(d.datum || "").slice(5)}</span>
-              <div class="g2-track"><div class="g2-fill hrv" style="width:${pct}%"></div></div>
-              <span class="g2-bar-val">${d.hrv ?? "-"}ms · ${d.ruhepuls ?? "-"}bpm</span>
-            </div>
-          `;
-        }).join("");
+        hrvBandEl.innerHTML = renderHrvAndRhrDualSvg(sliceDays, bHrv);
       }
 
+      // Aktivitäten (bleiben beim Klicken offen)
       const minDate = sliceDays.length ? String(sliceDays[0].datum || "") : "";
       const filteredActs = actsAll
         .filter((a) => !minDate || String(a.datum || "") >= minDate)
@@ -2480,12 +2523,14 @@
         if (!filteredActs.length) {
           actListEl.innerHTML = "<div class='g2-meta'>Keine Aktivitäten im Zeitraum.</div>";
         } else {
-          actListEl.innerHTML = filteredActs.slice(0, 12).map((a) => {
+          actListEl.innerHTML = filteredActs.slice(0, 15).map((a, idx) => {
             const ld = estimatedLoad(a);
             const zText = Array.isArray(a.zonen) ? a.zonen.join(" / ") : "-";
             const dist = typeof a.distanz_m === "number" ? `${(a.distanz_m / 1000).toFixed(1)} km · ` : "";
+            const actKey = String(a.id || `${a.datum || ""}_${a.name || ""}_${idx}`);
+            const isOpen = openActIds.has(actKey);
             return `
-              <div class="g2-act" onclick="this.classList.toggle('is-open')">
+              <div class="g2-act ${isOpen ? "is-open" : ""}" data-act-key="${encodeURIComponent(actKey)}">
                 <div class="g2-act-top">
                   <span>${sportIcon(a.sport)} ${a.name || "Aktivität"}</span>
                   <span>${a.dauer_min != null ? a.dauer_min + "'" : ""} · Load ${ld}</span>
@@ -2498,6 +2543,16 @@
               </div>
             `;
           }).join("");
+
+          actListEl.querySelectorAll(".g2-act").forEach((card) => {
+            card.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              const k = decodeURIComponent(card.dataset.actKey || "");
+              if (openActIds.has(k)) openActIds.delete(k);
+              else openActIds.add(k);
+              card.classList.toggle("is-open", openActIds.has(k));
+            });
+          });
         }
       }
     }
@@ -2506,10 +2561,11 @@
 
     document.addEventListener("DOMContentLoaded", async () => {
       document.querySelectorAll(".g2-range").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
           document.querySelectorAll(".g2-range").forEach((b) => b.classList.remove("is-active"));
           btn.classList.add("is-active");
-          daysWindow = Number(btn.dataset.days) || 84;
+          rangeSpec = btn.dataset.days === "all" ? "all" : (Number(btn.dataset.days) || 90);
           renderGarminUi();
         });
       });
@@ -2517,11 +2573,13 @@
       await fetchBodyData();
       setTimeout(renderGarminUi, 150);
 
-      document.addEventListener("click", () => {
+      document.addEventListener("click", (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest("#g2-act-list")) return;
         setTimeout(async () => {
           await fetchBodyData();
-          renderGarminUi();
-        }, 60);
+          syncVisibility();
+          if (isGarminActive()) renderGarminUi();
+        }, 70);
       });
     });
   })();
