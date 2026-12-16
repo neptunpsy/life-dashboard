@@ -41,7 +41,7 @@
 
   <main id="app" class="max-w-6xl mx-auto px-4 py-6 space-y-6">
 </main>
-<!-- GARMIN_UI_V2_START -->
+<!-- ALL_THREE_PATCH_START -->
 <section id="garmin-tab-panel" class="g2-wrap hidden" data-garmin-panel="true" aria-label="Garmin">
   <div class="g2-topbar">
     <div class="g2-title-row">
@@ -104,7 +104,8 @@
     </div>
   </div>
 </section>
-<!-- GARMIN_UI_V2_END -->
+<!-- ALL_THREE_PATCH_END -->
+
 
 
 
@@ -1819,11 +1820,12 @@
 
 
 
-<!-- GARMIN_UI_V2_SCRIPT_START -->
+
+
+
+<!-- ALL_THREE_PATCH_START -->
 <style>
-  .g2-wrap.hidden {
-    display: none !important;
-  }
+  .g2-wrap.hidden { display: none !important; }
   .g2-wrap {
     max-width: 72rem;
     margin: 24px auto;
@@ -1832,172 +1834,43 @@
     background: linear-gradient(180deg, rgba(11, 22, 40, 0.94) 0%, rgba(7, 15, 29, 0.98) 100%);
     border: 1px solid rgba(56, 189, 248, 0.18);
     color: #e2e8f0;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   .g2-topbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding-bottom: 12px;
-    margin-bottom: 14px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding-bottom: 12px; margin-bottom: 14px;
     border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   }
-  .g2-title-row {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .g2-title {
-    margin: 0;
-    font-size: 1.2rem;
-    font-weight: 700;
-    color: #f8fafc;
-  }
-  .g2-meta {
-    font-size: 0.78rem;
-    color: #94a3b8;
-  }
-  .g2-ranges {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
+  .g2-title-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .g2-title { margin: 0; font-size: 1.2rem; font-weight: 700; color: #f8fafc; }
+  .g2-meta { font-size: 0.78rem; color: #94a3b8; }
+  .g2-ranges { display: inline-flex; flex-wrap: wrap; gap: 6px; }
   .g2-range {
-    padding: 5px 10px;
-    border-radius: 8px;
-    border: 1px solid rgba(148, 163, 184, 0.25);
-    background: rgba(15, 29, 53, 0.8);
-    color: #cbd5e1;
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
+    padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 29, 53, 0.8); color: #cbd5e1; font-size: 0.78rem; font-weight: 600; cursor: pointer;
   }
-  .g2-range.is-active {
-    background: #0ea5e9;
-    border-color: #38bdf8;
-    color: #04111e;
-  }
-  .g2-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-  @media (min-width: 900px) {
-    .g2-grid {
-      grid-template-columns: 1.05fr 0.95fr;
-      align-items: start;
-    }
-  }
-  .g2-col {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .g2-card {
-    padding: 14px;
-    border-radius: 12px;
-    background: rgba(13, 27, 49, 0.85);
-    border: 1px solid rgba(148, 163, 184, 0.14);
-  }
-  .g2-card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-  .g2-eyebrow {
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: #38bdf8;
-  }
-  .g2-pill {
-    font-size: 0.76rem;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: rgba(56, 189, 248, 0.14);
-    color: #bae6fd;
-    border: 1px solid rgba(56, 189, 248, 0.28);
-  }
-  .g2-today-list {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-  }
-  .g2-hero-strip {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-bottom: 2px;
-  }
-  .g2-hero-box {
-    padding: 9px 10px;
-    border-radius: 9px;
-    background: rgba(7, 17, 33, 0.82);
-    border: 1px solid rgba(56, 189, 248, 0.16);
-  }
-  .g2-hero-lbl {
-    font-size: 0.72rem;
-    color: #94a3b8;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-  .g2-hero-val {
-    margin-top: 2px;
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: #f8fafc;
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 6px;
-  }
-  .g2-kv-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 6px 8px;
-    border-radius: 8px;
-    background: rgba(7, 17, 33, 0.65);
-    font-size: 0.88rem;
-  }
+  .g2-range.is-active { background: #0ea5e9; border-color: #38bdf8; color: #04111e; }
+  .g2-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 900px) { .g2-grid { grid-template-columns: 1.05fr 0.95fr; align-items: start; } }
+  .g2-col { display: flex; flex-direction: column; gap: 14px; }
+  .g2-card { padding: 14px; border-radius: 12px; background: rgba(13, 27, 49, 0.85); border: 1px solid rgba(148, 163, 184, 0.14); }
+  .g2-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .g2-eyebrow { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: #38bdf8; }
+  .g2-pill { font-size: 0.76rem; padding: 2px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.14); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.28); }
+  .g2-today-list { display: flex; flex-direction: column; gap: 7px; }
+  .g2-hero-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 2px; }
+  .g2-hero-box { padding: 9px 10px; border-radius: 9px; background: rgba(7, 17, 33, 0.82); border: 1px solid rgba(56, 189, 248, 0.16); }
+  .g2-hero-lbl { font-size: 0.72rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; }
+  .g2-hero-val { margin-top: 2px; font-size: 1.05rem; font-weight: 700; color: #f8fafc; display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .g2-kv-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 8px; background: rgba(7, 17, 33, 0.65); font-size: 0.88rem; }
   .g2-kv-label { color: #94a3b8; }
-  .g2-kv-right {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    text-align: right;
-  }
+  .g2-kv-right { display: flex; align-items: baseline; gap: 8px; text-align: right; }
   .g2-kv-val { font-weight: 700; color: #f8fafc; }
   .g2-delta { font-size: 0.76rem; color: #94a3b8; }
   .g2-delta.pos { color: #34d399; }
   .g2-delta.neg { color: #fbbf24; }
   .g2-goal-note { font-size: 0.75rem; color: #7dd3fc; margin-bottom: 8px; }
-  .g2-squares {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-    gap: 8px;
-    max-height: 270px;
-    overflow-y: auto;
-    padding-right: 2px;
-  }
-  .g2-sq {
-    padding: 8px 6px;
-    border-radius: 9px;
-    background: rgba(7, 17, 33, 0.78);
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-  }
+  .g2-squares { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; max-height: 270px; overflow-y: auto; padding-right: 2px; }
+  .g2-sq { padding: 8px 6px; border-radius: 9px; background: rgba(7, 17, 33, 0.78); border: 1px solid rgba(148, 163, 184, 0.16); text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
   .g2-sq-top { font-size: 0.7rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
   .g2-sq-num { font-size: 1.08rem; font-weight: 800; color: #f8fafc; font-variant-numeric: tabular-nums; line-height: 1.15; }
   .g2-sq-num.load { color: #38bdf8; }
@@ -2025,13 +1898,8 @@
     const openActIds = new Set();
 
     function readBodyLocal() {
-      try {
-        const raw = localStorage.getItem("lifeos_body");
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed) return parsed.body || parsed;
-        }
-      } catch (_) {}
+      const raw = readLocal("body", null);
+      if (raw) return raw.body || raw;
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (!k) continue;
@@ -2137,8 +2005,7 @@
 
     function sliceByRange(days) {
       if (rangeSpec === "all") return days;
-      const n = Number(rangeSpec) || 90;
-      return days.slice(-n);
+      return days.slice(-(Number(rangeSpec) || 90));
     }
 
     function smoothSeries(pts, key, winSize) {
@@ -2165,9 +2032,7 @@
       const pts = sliceDays.filter(
         (d) => (typeof d.hrv === "number" && !Number.isNaN(d.hrv)) || (typeof d.ruhepuls === "number" && !Number.isNaN(d.ruhepuls))
       );
-      if (!pts.length) {
-        return "<div class='g2-meta'>Keine HRV- oder Ruhepuls-Werte im Zeitraum.</div>";
-      }
+      if (!pts.length) return "<div class='g2-meta'>Keine HRV- oder Ruhepuls-Werte im Zeitraum.</div>";
 
       const smoothWin = pts.length > 180 ? 11 : pts.length > 75 ? 7 : pts.length > 25 ? 5 : 2;
       const smoothHrv = smoothSeries(pts, "hrv", smoothWin);
@@ -2204,10 +2069,8 @@
 
       const gridLines = hrTicks.map((tv) => {
         const yy = yHr(tv).toFixed(1);
-        return `
-          <line x1="${padL}" y1="${yy}" x2="${w - padR}" y2="${yy}" stroke="rgba(148, 163, 184, 0.12)" stroke-width="1" />
-          <text x="${padL - 5}" y="${(Number(yy) + 3).toFixed(1)}" fill="#f59e0b" font-size="9" text-anchor="end">${tv}</text>
-        `;
+        return `<line x1="${padL}" y1="${yy}" x2="${w - padR}" y2="${yy}" stroke="rgba(148, 163, 184, 0.12)" stroke-width="1" />
+                <text x="${padL - 5}" y="${(Number(yy) + 3).toFixed(1)}" fill="#f59e0b" font-size="9" text-anchor="end">${tv}</text>`;
       }).join("");
 
       const rightLabels = hrvTicks.map((tv) => {
@@ -2216,13 +2079,8 @@
       }).join("");
 
       const bandTop = yHrv(bandHigh), bandBot = yHrv(bandLow), bandH = Math.max(4, bandBot - bandTop);
-
-      const hrvLinePts = smoothHrv
-        .map((v, i) => (typeof v === "number" && !Number.isNaN(v)) ? `${xOf(i).toFixed(1)},${yHrv(v).toFixed(1)}` : null)
-        .filter(Boolean).join(" ");
-      const hrLinePts = smoothHr
-        .map((v, i) => (typeof v === "number" && !Number.isNaN(v)) ? `${xOf(i).toFixed(1)},${yHr(v).toFixed(1)}` : null)
-        .filter(Boolean).join(" ");
+      const hrvLinePts = smoothHrv.map((v, i) => (typeof v === "number" && !Number.isNaN(v)) ? `${xOf(i).toFixed(1)},${yHrv(v).toFixed(1)}` : null).filter(Boolean).join(" ");
+      const hrLinePts = smoothHr.map((v, i) => (typeof v === "number" && !Number.isNaN(v)) ? `${xOf(i).toFixed(1)},${yHr(v).toFixed(1)}` : null).filter(Boolean).join(" ");
 
       const targetTicks = Math.min(pts.length, 10);
       const step = Math.max(1, Math.floor((pts.length - 1) / Math.max(1, targetTicks - 1)));
@@ -2233,14 +2091,11 @@
       const xAxisHtml = xTicks.map((idx) => {
         const xx = xOf(idx).toFixed(1);
         const lbl = String(pts[idx].datum || "").slice(5).split("-").reverse().join(".");
-        return `
-          <line x1="${xx}" y1="${padT + plotH}" x2="${xx}" y2="${padT + plotH + 4}" stroke="rgba(148, 163, 184, 0.45)" stroke-width="1" />
-          <text x="${xx}" y="${h - 5}" fill="#94a3b8" font-size="8.5" text-anchor="middle">${lbl}</text>
-        `;
+        return `<line x1="${xx}" y1="${padT + plotH}" x2="${xx}" y2="${padT + plotH + 4}" stroke="rgba(148, 163, 184, 0.45)" stroke-width="1" />
+                <text x="${xx}" y="${h - 5}" fill="#94a3b8" font-size="8.5" text-anchor="middle">${lbl}</text>`;
       }).join("");
 
       const lastRaw = pts[pts.length - 1];
-
       return `
         <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="HRV und Ruhepuls Verlauf">
           <rect x="${padL}" y="${bandTop.toFixed(1)}" width="${plotW}" height="${bandH.toFixed(1)}" rx="3" fill="rgba(129, 140, 248, 0.14)" />
@@ -2468,8 +2323,206 @@
       }
     }
 
-    window.renderGarminUi = renderGarminUi;
-    window.syncGarminVisibility = syncVisibility;
+    function loadGrades() {
+      const d = readLocal("grades", null);
+      if (d && Array.isArray(d.subjects)) return d;
+      return {
+        target: 5.0,
+        subjects: [
+          { id: "m1", name: "Mathematik", weight: 1, grades: [{ id: "g1", label: "Prüfung 1", val: 5.0, w: 1 }] },
+          { id: "d1", name: "Deutsch", weight: 1, grades: [{ id: "g2", label: "Aufsatz", val: 5.2, w: 1 }] }
+        ]
+      };
+    }
+
+    function wAvg(list, valFn, wFn) {
+      let s = 0, w = 0;
+      for (const x of list || []) {
+        const v = Number(valFn(x)), gw = Number(wFn(x)) || 1;
+        if (!Number.isNaN(v) && v >= 1 && v <= 6) { s += v * gw; w += gw; }
+      }
+      return w > 0 ? s / w : null;
+    }
+
+    function renderGrades(app) {
+      const st = loadGrades();
+      const subs = (st.subjects || []).map(s => ({ ...s, avg: wAvg(s.grades, g => g.val, g => g.w) }));
+      const overall = wAvg(subs.filter(s => s.avg != null), s => s.avg, s => s.weight);
+      const target = Number(st.target) || 5.0;
+
+      app.innerHTML = `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="fd-card">
+              <div class="fd-lbl">Gesamtschnitt</div>
+              <div class="fd-val text-teal-300">${overall != null ? overall.toFixed(2).replace(".", ",") : "–"}</div>
+            </div>
+            <div class="fd-card">
+              <div class="fd-lbl">Fächer</div>
+              <div class="fd-val">${subs.length}</div>
+            </div>
+            <div class="fd-card">
+              <div class="fd-lbl">Zielnote</div>
+              <div class="flex items-center gap-2 mt-1">
+                <input id="gr-target" type="number" step="0.1" min="1" max="6" value="${target}" class="fd-inp !mt-0 w-24" />
+                <button id="gr-save-target" class="fd-btn-p">OK</button>
+              </div>
+              <p class="text-xs text-slate-400 mt-1">${overall != null ? (overall >= target ? "Ziel erreicht" : "Fehlend: " + (target - overall).toFixed(2).replace(".", ",")) : "–"}</p>
+            </div>
+          </div>
+
+          <div class="fd-card space-y-3">
+            <h2 class="text-base font-semibold">Fach hinzufügen</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input id="gr-s-name" type="text" placeholder="Fachname" class="fd-inp !mt-0" />
+              <input id="gr-s-w" type="number" step="0.5" min="0.5" value="1" placeholder="Gewicht" class="fd-inp !mt-0" />
+              <button id="gr-s-add" class="fd-btn-p">+ Fach</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${subs.map(s => `
+              <div class="fd-card space-y-3">
+                <div class="flex items-center justify-between gap-2 border-b border-slate-700 pb-2">
+                  <div>
+                    <h3 class="font-semibold">${s.name}</h3>
+                    <span class="text-xs text-slate-400">Gew. ${s.weight} · Schnitt: <strong class="text-teal-300">${s.avg != null ? s.avg.toFixed(2).replace(".", ",") : "–"}</strong></span>
+                  </div>
+                  <button data-del-s="${s.id}" class="fd-btn !py-1 !text-xs !text-rose-400">Löschen</button>
+                </div>
+                <div class="space-y-1.5">
+                  ${(s.grades || []).map(g => `
+                    <div class="flex items-center justify-between text-sm bg-slate-900/70 px-3 py-1.5 rounded-lg">
+                      <span>${g.label || "Note"} <span class="text-xs text-slate-400">(${g.w || 1}x)</span></span>
+                      <div class="flex items-center gap-3">
+                        <span class="font-semibold tabular-nums">${Number(g.val).toFixed(1).replace(".", ",")}</span>
+                        <button data-del-g="${s.id}:${g.id}" class="text-xs text-slate-400 hover:text-rose-400">×</button>
+                      </div>
+                    </div>
+                  `).join("") || `<p class="text-xs text-slate-500">Noch keine Noten.</p>`}
+                </div>
+                <div class="grid grid-cols-3 gap-2 pt-1">
+                  <input data-gl="${s.id}" type="text" placeholder="Bezeichnung" class="fd-inp !mt-0 text-sm" />
+                  <input data-gv="${s.id}" type="number" step="0.1" min="1" max="6" placeholder="Note" class="fd-inp !mt-0 text-sm" />
+                  <button data-add-g="${s.id}" class="fd-btn !text-xs">+ Note</button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+
+      document.getElementById("gr-save-target").onclick = async () => {
+        st.target = Number(document.getElementById("gr-target").value) || 5.0;
+        await Store.set("grades", st);
+        renderGrades(app);
+      };
+
+      document.getElementById("gr-s-add").onclick = async () => {
+        const name = (document.getElementById("gr-s-name").value || "").trim();
+        const weight = Number(document.getElementById("gr-s-w").value) || 1;
+        if (!name) return;
+        st.subjects.push({ id: "s-" + Date.now().toString(36), name, weight, grades: [] });
+        await Store.set("grades", st);
+        renderGrades(app);
+      };
+
+      app.querySelectorAll("[data-del-s]").forEach(btn => {
+        btn.onclick = async () => {
+          st.subjects = st.subjects.filter(s => s.id !== btn.dataset.delS);
+          await Store.set("grades", st);
+          renderGrades(app);
+        };
+      });
+
+      app.querySelectorAll("[data-add-g]").forEach(btn => {
+        btn.onclick = async () => {
+          const sid = btn.dataset.addG;
+          const label = (app.querySelector(`[data-gl="${sid}"]`).value || "").trim() || "Prüfung";
+          const val = Number((app.querySelector(`[data-gv="${sid}"]`).value || "").replace(",", "."));
+          if (Number.isNaN(val) || val < 1 || val > 6) return;
+          const subj = st.subjects.find(s => s.id === sid);
+          if (!subj) return;
+          subj.grades.push({ id: "g-" + Date.now().toString(36), label, val, w: 1 });
+          await Store.set("grades", st);
+          renderGrades(app);
+        };
+      });
+
+      app.querySelectorAll("[data-del-g]").forEach(btn => {
+        btn.onclick = async () => {
+          const [sid, gid] = btn.dataset.delG.split(":");
+          const subj = st.subjects.find(s => s.id === sid);
+          if (!subj) return;
+          subj.grades = (subj.grades || []).filter(g => g.id !== gid);
+          await Store.set("grades", st);
+          renderGrades(app);
+        };
+      });
+    }
+
+    function renderInsights(app) {
+      const bRaw = readBodyLocal();
+      const days = bRaw && Array.isArray(bRaw.taeglich) ? bRaw.taeglich : [];
+      const sleepVals = days.map(d => d.schlaf_h).filter(v => typeof v === "number");
+      const hrvVals = days.map(d => d.hrv).filter(v => typeof v === "number");
+      const avgSleep = sleepVals.length ? fmtDe(avg(sleepVals), 1) + " h" : "–";
+      const avgHrv = hrvVals.length ? Math.round(avg(hrvVals)) + " ms" : "–";
+
+      const gr = loadGrades();
+      const sAvgs = (gr.subjects || []).map(s => wAvg(s.grades, g => g.val, g => g.w)).filter(v => v != null);
+      const grAvg = sAvgs.length ? (sAvgs.reduce((a, b) => a + b, 0) / sAvgs.length).toFixed(2).replace(".", ",") : "–";
+
+      const mSum = moneyModule && typeof moneyModule.getSummary === "function" ? moneyModule.getSummary() : null;
+      const netStr = mSum ? (mSum.net >= 0 ? "+" : "") + "CHF " + mSum.net.toFixed(2) : "–";
+
+      app.innerHTML = `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="fd-card">
+              <div class="fd-lbl">Garmin Schlaf &amp; HRV</div>
+              <div class="fd-val text-sky-300">${avgSleep} · ${avgHrv}</div>
+              <p class="text-xs text-slate-400 mt-1">${days.length} Tage erfasst</p>
+            </div>
+            <div class="fd-card">
+              <div class="fd-lbl">Notenschnitt</div>
+              <div class="fd-val text-teal-300">${grAvg}</div>
+              <p class="text-xs text-slate-400 mt-1">${(gr.subjects || []).length} Fächer</p>
+            </div>
+            <div class="fd-card">
+              <div class="fd-lbl">Finanzen Netto</div>
+              <div class="fd-val">${netStr}</div>
+              <p class="text-xs text-slate-400 mt-1">Aktueller Zeitraum</p>
+            </div>
+          </div>
+          <div class="fd-card space-y-2">
+            <h2 class="text-base font-semibold">Übersicht</h2>
+            <p class="text-sm text-slate-300">Garmin, Noten und Insights sind aktiv und mit deinen gespeicherten Daten verknüpft.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    const prevRenderView = renderView;
+    renderView = async function () {
+      const app = document.getElementById("app");
+      if (activeTab === "body") {
+        if (app) app.innerHTML = "";
+        syncVisibility();
+        await renderGarminUi();
+        return;
+      }
+      syncVisibility();
+      if (activeTab === "grades") {
+        renderGrades(app);
+        return;
+      }
+      if (activeTab === "insights") {
+        renderInsights(app);
+        return;
+      }
+      await prevRenderView();
+    };
 
     document.addEventListener("DOMContentLoaded", () => {
       document.querySelectorAll(".g2-range").forEach((btn) => {
@@ -2484,262 +2537,6 @@
     });
   })();
 </script>
-<!-- GARMIN_UI_V2_SCRIPT_END -->
-<!-- GRADES_UI_SCRIPT_START -->
-<script>
-  (function () {
-    const GRADES_KEY = "grades_v1";
-
-    function loadGradesState() {
-      const local = readLocal(GRADES_KEY, null);
-      if (local && Array.isArray(local.subjects)) return local;
-      return {
-        targetAvg: 5.0,
-        subjects: [
-          {
-            id: "s-math",
-            name: "Mathematik",
-            weight: 1,
-            grades: [
-              { id: "g1", title: "Prüfung 1", val: 5.0, weight: 1 },
-              { id: "g2", title: "Prüfung 2", val: 4.5, weight: 1 }
-            ]
-          },
-          {
-            id: "s-de",
-            name: "Deutsch",
-            weight: 1,
-            grades: [
-              { id: "g3", title: "Aufsatz", val: 5.2, weight: 1 }
-            ]
-          }
-        ]
-      };
-    }
-
-    async function saveGradesState(state) {
-      await Store.set(GRADES_KEY, state);
-    }
-
-    function weightedAvg(items, getVal, getW) {
-      let sum = 0, wSum = 0;
-      for (const it of items) {
-        const v = Number(getVal(it));
-        const w = Number(getW(it)) || 1;
-        if (!Number.isNaN(v) && v >= 1 && v <= 6) {
-          sum += v * w;
-          wSum += w;
-        }
-      }
-      return wSum > 0 ? sum / wSum : null;
-    }
-
-    function renderGradesTab(app) {
-      const st = loadGradesState();
-      const subjAvgs = st.subjects.map(s => ({
-        ...s,
-        avg: weightedAvg(s.grades || [], g => g.val, g => g.weight)
-      }));
-      const validSubjs = subjAvgs.filter(s => s.avg != null);
-      const overall = weightedAvg(validSubjs, s => s.avg, s => s.weight);
-      const target = Number(st.targetAvg) || 5.0;
-
-      app.innerHTML = `
-        <div class="space-y-6">
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div class="fd-card">
-              <div class="fd-lbl">Gesamtschnitt</div>
-              <div class="fd-val text-teal-300">${overall != null ? overall.toFixed(2).replace(".", ",") : "–"}</div>
-            </div>
-            <div class="fd-card">
-              <div class="fd-lbl">Fächer erfasst</div>
-              <div class="fd-val">${st.subjects.length}</div>
-            </div>
-            <div class="fd-card">
-              <div class="fd-lbl">Zielnote</div>
-              <div class="flex items-center gap-2 mt-1">
-                <input id="gr-target" type="number" step="0.1" min="1" max="6" value="${target}" class="fd-inp !mt-0 w-24" />
-                <button id="gr-save-target" class="fd-btn-p">OK</button>
-              </div>
-              <p class="text-xs text-slate-400 mt-1">
-                ${overall != null ? (overall >= target ? "Ziel erreicht." : "Differenz: " + (target - overall).toFixed(2).replace(".", ",") + " Punkte") : "Noch keine Noten."}
-              </p>
-            </div>
-          </div>
-
-          <div class="fd-card space-y-3">
-            <h2 class="text-base font-semibold">Neues Fach hinzufügen</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input id="gr-new-subj-name" type="text" placeholder="Fachname (z. B. Englisch)" class="fd-inp !mt-0" />
-              <input id="gr-new-subj-weight" type="number" step="0.5" min="0.5" value="1" placeholder="Gewichtung" class="fd-inp !mt-0" />
-              <button id="gr-add-subj" class="fd-btn-p">+ Fach anlegen</button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${subjAvgs.map(s => `
-              <div class="fd-card space-y-3">
-                <div class="flex items-center justify-between gap-2 border-b border-slate-700 pb-2">
-                  <div>
-                    <h3 class="font-semibold text-base">${s.name}</h3>
-                    <span class="text-xs text-slate-400">Gewicht ${s.weight} · Schnitt: <strong class="text-teal-300">${s.avg != null ? s.avg.toFixed(2).replace(".", ",") : "–"}</strong></span>
-                  </div>
-                  <button data-del-subj="${s.id}" class="fd-btn !py-1 !text-xs !text-rose-400">Fach löschen</button>
-                </div>
-
-                <div class="space-y-1.5">
-                  ${(s.grades || []).map(g => `
-                    <div class="flex items-center justify-between text-sm bg-slate-900/70 px-3 py-1.5 rounded-lg">
-                      <span>${g.title || "Note"} <span class="text-xs text-slate-400">(Gew. ${g.weight || 1})</span></span>
-                      <div class="flex items-center gap-3">
-                        <span class="font-semibold tabular-nums">${Number(g.val).toFixed(1).replace(".", ",")}</span>
-                        <button data-del-grade="${s.id}:${g.id}" class="text-xs text-slate-400 hover:text-rose-400">×</button>
-                      </div>
-                    </div>
-                  `).join("") || `<p class="text-xs text-slate-500">Noch keine Noten in diesem Fach.</p>`}
-                </div>
-
-                <div class="grid grid-cols-3 gap-2 pt-1">
-                  <input data-g-title="${s.id}" type="text" placeholder="Titel" class="fd-inp !mt-0 text-sm" />
-                  <input data-g-val="${s.id}" type="number" step="0.1" min="1" max="6" placeholder="Note (1–6)" class="fd-inp !mt-0 text-sm" />
-                  <button data-add-grade="${s.id}" class="fd-btn !text-xs">+ Note</button>
-                </div>
-              </div>
-            `).join("")}
-          </div>
-        </div>
-      `;
-
-      document.getElementById("gr-save-target").onclick = async () => {
-        st.targetAvg = Number(document.getElementById("gr-target").value) || 5.0;
-        await saveGradesState(st);
-        renderGradesTab(app);
-      };
-
-      document.getElementById("gr-add-subj").onclick = async () => {
-        const nameEl = document.getElementById("gr-new-subj-name");
-        const wEl = document.getElementById("gr-new-subj-weight");
-        const name = (nameEl.value || "").trim();
-        if (!name) return;
-        st.subjects.push({
-          id: "s-" + Date.now().toString(36),
-          name,
-          weight: Number(wEl.value) || 1,
-          grades: []
-        });
-        await saveGradesState(st);
-        renderGradesTab(app);
-      };
-
-      app.querySelectorAll("[data-del-subj]").forEach(btn => {
-        btn.onclick = async () => {
-          st.subjects = st.subjects.filter(s => s.id !== btn.dataset.delSubj);
-          await saveGradesState(st);
-          renderGradesTab(app);
-        };
-      });
-
-      app.querySelectorAll("[data-add-grade]").forEach(btn => {
-        btn.onclick = async () => {
-          const sid = btn.dataset.addGrade;
-          const titleInp = app.querySelector(`[data-g-title="${sid}"]`);
-          const valInp = app.querySelector(`[data-g-val="${sid}"]`);
-          const val = Number((valInp.value || "").replace(",", "."));
-          if (Number.isNaN(val) || val < 1 || val > 6) return;
-          const subj = st.subjects.find(s => s.id === sid);
-          if (!subj) return;
-          subj.grades.push({
-            id: "g-" + Date.now().toString(36),
-            title: (titleInp.value || "").trim() || "Prüfung",
-            val,
-            weight: 1
-          });
-          await saveGradesState(st);
-          renderGradesTab(app);
-        };
-      });
-
-      app.querySelectorAll("[data-del-grade]").forEach(btn => {
-        btn.onclick = async () => {
-          const [sid, gid] = btn.dataset.delGrade.split(":");
-          const subj = st.subjects.find(s => s.id === sid);
-          if (!subj) return;
-          subj.grades = (subj.grades || []).filter(g => g.id !== gid);
-          await saveGradesState(st);
-          renderGradesTab(app);
-        };
-      });
-    }
-
-    function renderInsightsTab(app) {
-      const bodyData = readLocal("lifeos_body", null);
-      const gradesState = loadGradesState();
-      const moneySum = moneyModule && typeof moneyModule.getSummary === "function" ? moneyModule.getSummary() : null;
-
-      const days = bodyData && Array.isArray((bodyData.body || bodyData).taeglich)
-        ? (bodyData.body || bodyData).taeglich
-        : [];
-      const sleepVals = days.map(d => d.schlaf_h).filter(v => typeof v === "number");
-      const hrvVals = days.map(d => d.hrv).filter(v => typeof v === "number");
-      const avgSleep = sleepVals.length ? (sleepVals.reduce((a, b) => a + b, 0) / sleepVals.length).toFixed(1).replace(".", ",") + " h" : "–";
-      const avgHrv = hrvVals.length ? Math.round(hrvVals.reduce((a, b) => a + b, 0) / hrvVals.length) + " ms" : "–";
-
-      const subjAvgs = (gradesState.subjects || []).map(s => weightedAvg(s.grades || [], g => g.val, g => g.weight)).filter(v => v != null);
-      const gradeAvg = subjAvgs.length ? (subjAvgs.reduce((a, b) => a + b, 0) / subjAvgs.length).toFixed(2).replace(".", ",") : "–";
-
-      const netText = moneySum ? (moneySum.net >= 0 ? "+" : "") + "CHF " + moneySum.net.toFixed(2) : "Im Geld-Tab öffnen";
-
-      app.innerHTML = `
-        <div class="space-y-6">
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="fd-card">
-              <div class="fd-lbl">Garmin Schlaf &amp; HRV</div>
-              <div class="fd-val text-sky-300">${avgSleep} · ${avgHrv}</div>
-              <p class="text-xs text-slate-400 mt-1">${days.length} Tage im Datensatz</p>
-            </div>
-            <div class="fd-card">
-              <div class="fd-lbl">Notenschnitt</div>
-              <div class="fd-val text-teal-300">${gradeAvg}</div>
-              <p class="text-xs text-slate-400 mt-1">${gradesState.subjects.length} Fächer aktiv</p>
-            </div>
-            <div class="fd-card">
-              <div class="fd-lbl">Finanzen Netto</div>
-              <div class="fd-val">${netText}</div>
-              <p class="text-xs text-slate-400 mt-1">Basierend auf aktuellem Zeitraum</p>
-            </div>
-          </div>
-          <div class="fd-card space-y-2">
-            <h2 class="text-base font-semibold">Schnell-Überblick</h2>
-            <p class="text-sm text-slate-300">Alle Tabs (Start, Kalender, Garmin, Noten, Geld, Insights, Mehr) sind direkt über die Navigation erreichbar.</p>
-          </div>
-        </div>
-      `;
-    }
-
-    const origRenderView = renderView;
-    renderView = async function () {
-      if (activeTab === "body") {
-        const app = document.getElementById("app");
-        if (app) app.innerHTML = "";
-        if (typeof window.syncGarminVisibility === "function") window.syncGarminVisibility();
-        if (typeof window.renderGarminUi === "function") await window.renderGarminUi();
-        return;
-      }
-      if (typeof window.syncGarminVisibility === "function") window.syncGarminVisibility();
-
-      const app = document.getElementById("app");
-      if (activeTab === "grades") {
-        renderGradesTab(app);
-        return;
-      }
-      if (activeTab === "insights") {
-        renderInsightsTab(app);
-        return;
-      }
-      await origRenderView();
-    };
-  })();
-</script>
-<!-- GRADES_UI_SCRIPT_END -->
+<!-- ALL_THREE_PATCH_END -->
 </body>
 </html>
