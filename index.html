@@ -2483,12 +2483,15 @@
     // ---------- Warnsignal, Bereitschaft, Disziplin ----------
     // Erkennung geplanter Trainings im Kalender: Stichwoerter im Titel (hier anpassbar)
     const PLAN_SPORTS = [
-      ["run", /\b(lauf|laufen|joggen|jogging|run|running|dauerlauf|intervalllauf|tempolauf)\b/i],
-      ["bike", /\b(rad|radfahren|radtour|rennrad|velo|velotour|bike|biken|cycling|rolle)\b/i],
-      ["swim", /\b(schwimmen|schwimm\w*|swim|swimming)\b/i],
-      ["other", /(kraft|oberk[oö]e?rper|unterk[oö]e?rper|ganzk[oö]e?rper|gym|workout|yoga|mobility|athletik)/i]
+      ["run", /\b(lauf\w*|joggen|jogging|run\w*|dauerlauf|intervall\w*|tempolauf|trailrun\w*|sprint\w*|halbmarathon|marathon|5k|10k)\b/i],
+      ["bike", /\b(rad\w*|rennrad|velo\w*|bike\w*|biken|cycling|mtb|mountainbike|gravel|rolle|zwift|ergometer|indoor\s*cycling|spinning)\b/i],
+      ["swim", /\b(schwimm\w*|swim\w*|kraul\w*|pool|hallenbad|freiwasser)\b/i],
+      ["other", /\b(kraft\w*|oberk[oö]e?rper|unterk[oö]e?rper|ganzk[oö]e?rper|gym|fitness|workout\w*|hiit|crossfit|functional|core|rumpf\w*|yoga|pilates|mobility|dehnen|stretching|athletik|rudern|rowing|cardio|sport\w*|training\w*|fussball|fußball|tennis|badminton|bouldern|klettern|wandern|langlauf|skitour)\b/i]
     ];
     const TRAININGSTAG_MIN = 20;   // Minuten, ab denen ein Tag als Trainingstag zaehlt
+    const PRIVAT_CAL_RE = /(privat|personal|pers[oö]nlich|sport|training|fitness|freizeit)/i;
+    const IGNORE_CAL_RE = /(schul\w*|stundenplan|unterricht|sluz|fms|kanti|gymnasium|feiertag\w*|ferien)/i;
+    const IGNORE_TITLE_RE = /(sportunterricht|turnstunde|schulsport|prüfung|pruefung|klausur|test\b)/i;
 
     function moodScore(v) {
       if (typeof v === "number") return clamp(Math.round((v - 1) * 25), 0, 100);
@@ -2591,18 +2594,59 @@
     function planEvents() {
       const cal = readLocal("calendar", null);
       const evs = cal && Array.isArray(cal.events) ? cal.events : [];
+      const calNames = [...new Set(evs.map(e => String(e?.cal || "")).filter(Boolean))];
+      const hasExplicitPrivate = calNames.some(n => PRIVAT_CAL_RE.test(n));
       const now = new Date(), out = [];
       for (const e of evs) {
-        if (!e || e.allDay || !e.start) continue;
+        if (!e || !e.start) continue;
+        const calName = String(e.cal || "");
+        if (IGNORE_CAL_RE.test(calName)) continue;
+        if (hasExplicitPrivate && calName && !PRIVAT_CAL_RE.test(calName)) continue;
+
         const title = String(e.title || "");
+        if (IGNORE_TITLE_RE.test(title)) continue;
+
         const sp = PLAN_SPORTS.find(x => x[1].test(title));
         if (!sp) continue;
-        const s = new Date(e.start);
+        const s = e.allDay ? new Date(String(e.start).slice(0, 10) + "T08:00:00") : new Date(e.start);
         if (Number.isNaN(s.getTime())) continue;
-        const en = e.end ? new Date(e.end) : s;
-        out.push({ key: localKey(s) + "|" + title.trim().toLowerCase(), title, date: localKey(s), sport: sp[0], min: planMinutes(title, e), s, ended: en <= now });
+        const en = e.allDay
+          ? new Date(String(e.end || e.start).slice(0, 10) + "T23:59:59")
+          : (e.end ? new Date(e.end) : new Date(s.getTime() + 60 * 60000));
+        out.push({
+          key: localKey(s) + "|" + title.trim().toLowerCase(),
+          cal: calName,
+          title,
+          date: localKey(s),
+          sport: sp[0],
+          min: e.allDay ? planMinutes(title, { start: e.start }) : planMinutes(title, e),
+          s,
+          ended: en <= now
+        });
       }
       return out.sort((a, b) => a.s - b.s);
+    }
+
+    function matchActivityScore(pl, a) {
+      const diffDays = Math.abs(Math.round((Date.parse(pl.date + "T00:00:00Z") - Date.parse(a.datum + "T00:00:00Z")) / DAY));
+      if (diffDays > 1) return 0;
+
+      const sameSport = a.sport === pl.sport;
+      const flexibleSport = (pl.sport === "other" || a.sport === "other") && diffDays === 0;
+      if (!sameSport && !flexibleSport) return 0;
+
+      let score = diffDays === 0 ? 100 : 40;
+      score += sameSport ? 50 : 15;
+
+      const actMin = a.dauer_min || 0;
+      if (actMin >= 10) score += 10;
+      if (pl.min > 0 && actMin > 0) {
+        const ratio = Math.min(actMin, pl.min) / Math.max(actMin, pl.min);
+        score += Math.round(ratio * 30);
+      } else {
+        score += Math.min(20, Math.round(actMin / 5));
+      }
+      return score;
     }
 
     // Disziplin (0-100): 50 % Erfuellung, 25 % Umfang, 25 % Konstanz (letzte 28 Tage)
@@ -2611,21 +2655,35 @@
       const rf = readLocal("training_reflexion", {}) || {};
       const win = plans.filter(x => x.date >= from && x.date <= today);
       const used = new Set();
+
       for (const pl of win) {
-        let best = -1;
+        let bestIdx = -1, bestScore = 0;
         p.acts.forEach((a, i) => {
-          if (used.has(i) || a.datum !== pl.date || a.sport !== pl.sport) return;
-          if (best < 0 || (a.dauer_min || 0) > (p.acts[best].dauer_min || 0)) best = i;
+          if (used.has(i)) return;
+          const sc = matchActivityScore(pl, a);
+          if (sc > bestScore) { bestScore = sc; bestIdx = i; }
         });
-        if (best >= 0) { used.add(best); pl.act = p.acts[best]; }
+        if (bestIdx >= 0) { used.add(bestIdx); pl.act = p.acts[bestIdx]; }
         pl.rf = rf[pl.key] || null;
       }
+
+      const extraActs = p.acts.filter((a, i) =>
+        !used.has(i) &&
+        a.datum >= from &&
+        a.datum <= today &&
+        (a.dauer_min || 0) >= TRAININGSTAG_MIN
+      );
+      const extraDone = extraActs.length;
+
       const past = win.filter(x => x.date < today);
-      let erf = null, umf = null, done = 0;
-      if (past.length) {
-        done = past.reduce((a, pl) => a + (pl.rf && pl.rf.s ? (pl.rf.s === "done" ? 1 : pl.rf.s === "partial" ? 0.5 : 0) : (pl.act ? 1 : 0)), 0);
-        erf = done / past.length;
+      let erf = null, umf = null, plannedDone = 0;
+      if (past.length || extraDone > 0) {
+        plannedDone = past.reduce((a, pl) => a + (pl.rf && pl.rf.s ? (pl.rf.s === "done" ? 1 : pl.rf.s === "partial" ? 0.5 : 0) : (pl.act ? 1 : 0)), 0);
+        const totalDone = plannedDone + extraDone;
+        erf = past.length ? Math.min(1, totalDone / past.length) : 1;
+
         const withMin = past.filter(pl => pl.min > 0);
+        const extraMin = extraActs.reduce((s, a) => s + (a.dauer_min || 0), 0);
         if (withMin.length) {
           let soll = 0, ist = 0;
           for (const pl of withMin) {
@@ -2634,9 +2692,12 @@
             const i = st === "skipped" ? 0 : (st === "done" && !pl.act) ? pl.min : (st === "partial" && !pl.act) ? pl.min * 0.5 : d;
             ist += Math.min(i, pl.min);
           }
-          umf = soll > 0 ? ist / soll : null;
+          umf = soll > 0 ? Math.min(1, (ist + extraMin) / soll) : null;
+        } else if (extraMin > 0) {
+          umf = 1;
         }
       }
+
       const tdays = new Set(p.acts.filter(a => a.datum > from && a.datum <= today && (a.dauer_min || 0) >= TRAININGSTAG_MIN).map(a => a.datum));
       const ziel = past.length >= 4 ? clamp(Math.round(past.length / 4), 2, 7) : 3;
       const kon = p.acts.length ? Math.min(1, tdays.size / (ziel * 4)) : null;
@@ -2646,7 +2707,7 @@
       if (kon != null) comps.push({ k: "Konstanz", w: 25, v: kon });
       const score = comps.length ? Math.round(100 * comps.reduce((a, c) => a + c.v * c.w, 0) / comps.reduce((a, c) => a + c.w, 0)) : null;
       const pending = win.filter(pl => pl.ended && pl.date >= addDays(today, -7) && !(pl.rf && (pl.rf.s === "skipped" || (pl.rf.s && pl.rf.f != null)))).reverse().slice(0, 5);
-      return { score, erf, umf, kon, pastN: past.length, done, tdays: tdays.size, ziel: ziel * 4, pending };
+      return { score, erf, umf, kon, pastN: past.length, done: plannedDone, extraDone, tdays: tdays.size, ziel: ziel * 4, pending };
     }
 
     function reflRow(pl) {
@@ -2688,10 +2749,17 @@
     }
     function disCard(dz) {
       const rows = dz.pending.map(reflRow).join("");
-      const hint = dz.pastN === 0 ? note("Im Kalender sind keine vergangenen Trainingstermine erkannt (Titel mit Lauf, Rad, Schwimmen, Kraft …). Bis dahin zählt nur die Konstanz.") : "";
+      const hint = dz.pastN === 0
+        ? (dz.extraDone > 0
+          ? note(`Keine Termine im Privatkalender geplant, aber ${dz.extraDone} ${dz.extraDone === 1 ? "Einheit" : "Einheiten"} direkt über Garmin Connect erkannt.`)
+          : note("Im Privatkalender sind keine vergangenen Trainingstermine erkannt (Titel mit Lauf, Rad, Schwimmen, Kraft, Workout …)."))
+        : "";
+      const erfSub = dz.pastN
+        ? `erledigt ${fmtDe(dz.done, dz.done % 1 ? 1 : 0)} von ${dz.pastN} geplant` + (dz.extraDone ? ` (+${dz.extraDone} ungeplant in Garmin)` : "")
+        : (dz.extraDone ? `${dz.extraDone} spontane Garmin-Einheiten` : "keine geplanten Einheiten");
       const inner = `<div class="flex items-end gap-3"><div class="text-4xl font-semibold tabular-nums">${dz.score != null ? dz.score : "n/a"}</div><div class="pb-1 text-xs text-slate-400">letzte 28 Tage</div></div>${hint}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          ${bar("Erfüllung", dz.erf, dz.pastN ? "erledigt " + fmtDe(dz.done, dz.done % 1 ? 1 : 0) + " von " + dz.pastN + " geplanten Einheiten" : "keine geplanten Einheiten")}
+          ${bar("Erfüllung", dz.erf, erfSub)}
           ${bar("Umfang", dz.umf, "geleistete gegenüber geplanter Dauer")}
           ${bar("Konstanz", dz.kon, dz.tdays + " Trainingstage, Ziel " + dz.ziel)}
         </div>
