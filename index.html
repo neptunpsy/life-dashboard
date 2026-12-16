@@ -1282,722 +1282,483 @@
     }
 
     // ================= NOTEN =================
+    let gradeOpen = {};
 
-// ---- Noten: Start-Karten, Statistiken, Diagramme, Rangliste & Prognose ----
-const gCharts = {};
-let gfList = [];
-const GF_RE = /(prüfung|pruefung|prfg|test|klausur|probe|lernkontrolle|\(p\)|\(k\))/i;
+    function gEsc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
 
-function gReadGrades() {
-  return readLocal("lifeos_grades_v2", null) || readLocal("grades", null);
-}
+    function gToday() {
+      const dt = new Date();
+      return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
+    }
 
-function gWriteGrades(d) {
-  localStorage.setItem("lifeos_lifeos_grades_v2", JSON.stringify(d));
-  localStorage.setItem("lifeos_grades", JSON.stringify(d));
-  if (typeof Store !== "undefined" && Store && typeof Store.set === "function") {
-    Store.set("lifeos_grades_v2", d);
-    Store.set("grades", d);
-  }
-}
+    function gDate(iso) {
+      if (!iso) return "–";
+      const p = String(iso).slice(0, 10).split("-");
+      return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : String(iso);
+    }
 
-function gSubjAvg(s) {
-  const ex = (s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade));
-  const w = ex.reduce((a, e) => a + (Number(e.weight) || 1), 0);
-  if (!w) return null;
-  return ex.reduce((a, e) => a + e.grade * (Number(e.weight) || 1), 0) / w;
-}
+    function gNormalize(raw) {
+      if (!raw || !Array.isArray(raw.subjects)) return null;
+      return {
+        target: Number(raw.target ?? 5.0) || 5.0,
+        fc: raw.fc || { cal: "", all: false, rows: {} },
+        subjects: raw.subjects.map((s, idx) => {
+          const examsSrc = Array.isArray(s.exams) ? s.exams : Array.isArray(s.grades) ? s.grades : [];
+          const exams = examsSrc.map((e, eIdx) => {
+            const gVal = e.grade !== undefined ? e.grade : e.val;
+            const numGrade = gVal === "" || gVal == null ? null : Number(String(gVal).replace(",", "."));
+            const avgVal = e.avg !== undefined && e.avg !== "" && e.avg != null ? Number(String(e.avg).replace(",", ".")) : null;
+            const wVal = e.weight !== undefined ? e.weight : e.w;
+            const numWeight = Number(String(wVal ?? 1).replace(",", "."));
+            return {
+              id: e.id || `ex-${idx}-${eIdx}`,
+              title: e.title || e.label || "Prüfung",
+              date: e.date || gToday(),
+              grade: Number.isFinite(numGrade) ? numGrade : null,
+              avg: Number.isFinite(avgVal) ? avgVal : null,
+              weight: Number.isFinite(numWeight) && numWeight > 0 ? numWeight : 1
+            };
+          });
+          return {
+            id: s.id || `sub-${idx}`,
+            name: s.name || `Fach ${idx + 1}`,
+            classAvg: typeof s.classAvg === "number" && !Number.isNaN(s.classAvg) ? s.classAvg : null,
+            exams
+          };
+        })
+      };
+    }
 
-function gSubjClassAvg(s) {
-  const exClass = (s.exams || []).filter(e => typeof e.grade === "number" && typeof e.avg === "number");
-  const wClass = exClass.reduce((a, e) => a + (Number(e.weight) || 1), 0);
-  if (wClass > 0) {
-    return exClass.reduce((a, e) => a + e.avg * (Number(e.weight) || 1), 0) / wClass;
-  }
-  return typeof s.classAvg === "number" && !Number.isNaN(s.classAvg) ? s.classAvg : null;
-}
+    function gData() {
+      const d1 = gNormalize(readLocal("grades", null));
+      if (d1) return d1;
+      const d2 = gNormalize(readLocal("lifeos_grades_v2", null));
+      if (d2) return d2;
+      return {
+        target: 5.0,
+        fc: { cal: "", all: false, rows: {} },
+        subjects: [
+          {
+            id: "de",
+            name: "Deutsch",
+            classAvg: 4.65,
+            exams: [
+              { id: "de1", title: "Test zum Einstieg", date: "2026-09-04", grade: 5.5, avg: 4.7, weight: 1 },
+              { id: "de2", title: "Antigone und Dramatik", date: "2026-10-16", grade: 5.7, avg: 4.6, weight: 1 }
+            ]
+          },
+          {
+            id: "ma",
+            name: "Mathematik",
+            classAvg: 4.74,
+            exams: [
+              { id: "ma1", title: "Standorttest", date: "2026-09-10", grade: 5.2, avg: 4.8, weight: 1 },
+              { id: "ma2", title: "Lineare Funktionen", date: "2026-10-22", grade: 5.9, avg: 4.7, weight: 1 }
+            ]
+          },
+          {
+            id: "en",
+            name: "Englisch",
+            classAvg: 4.97,
+            exams: [
+              { id: "en1", title: "File 1", date: "2026-09-18", grade: 5.4, avg: 5.0, weight: 1 },
+              { id: "en2", title: "File 2", date: "2026-11-03", grade: 5.0, avg: 4.9, weight: 1 }
+            ]
+          }
+        ]
+      };
+    }
 
-function gMk(id, cfg) {
-  const el = document.getElementById(id);
-  if (!el || typeof Chart === "undefined") return;
-  if (gCharts[id]) gCharts[id].destroy();
-  gCharts[id] = new Chart(el, cfg);
-}
+    function gSave(d) {
+      writeLocal("grades", d);
+      writeLocal("lifeos_grades_v2", d);
+      if (typeof Store !== "undefined" && Store && typeof Store.set === "function") {
+        Store.set("grades", d);
+        Store.set("lifeos_grades_v2", d);
+      }
+    }
 
-function gAx(vals) {
-  const clean = (vals || []).filter(v => typeof v === "number" && !Number.isNaN(v));
-  const lo = clean.length ? Math.min(3, Math.floor(Math.min(...clean))) : 1;
-  return {
-    x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
-    y: { min: lo, max: 6, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } }
-  };
-}
+    function gAvg(s) {
+      const ex = (s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade));
+      const w = ex.reduce((a, e) => a + (Number(e.weight) || 1), 0);
+      if (!w) return null;
+      return ex.reduce((a, e) => a + e.grade * (Number(e.weight) || 1), 0) / w;
+    }
 
-function gOverallSeries(d) {
-  const dates = [...new Set((d.subjects || []).flatMap(s => (s.exams || []).filter(e => typeof e.grade === "number" && e.date).map(e => e.date)))].sort();
-  return dates.map(dt => {
-    const avgs = (d.subjects || [])
-      .map(s => gSubjAvg({ exams: (s.exams || []).filter(e => typeof e.grade === "number" && (!e.date || e.date <= dt)) }))
-      .filter(x => x != null);
-    return avgs.length ? { date: dt, v: avgs.reduce((a, b) => a + b, 0) / avgs.length } : null;
-  }).filter(Boolean);
-}
+    function gFmt(v) {
+      if (v == null || Number.isNaN(v)) return "–";
+      return v.toFixed(2);
+    }
 
-function gradeStats(s) {
-  const ex = [...(s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade))]
-    .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
-  if (!ex.length) return "";
-  const a = gSubjAvg(s);
-  const w = ex.reduce((x, e) => x + (Number(e.weight) || 1), 0);
-  const cl = gSubjClassAvg(s);
-  const diff = cl != null && a != null ? a - cl : null;
-  const best = ex.reduce((m, e) => e.grade > m.grade ? e : m);
-  const worst = ex.reduce((m, e) => e.grade < m.grade ? e : m);
-  let trend = "–";
-  if (ex.length >= 3) {
-    const avgFn = l => l.reduce((x, e) => x + e.grade * (Number(e.weight) || 1), 0) / l.reduce((x, e) => x + (Number(e.weight) || 1), 0);
-    const df = avgFn(ex.slice(-2)) - avgFn(ex.slice(0, -2));
-    trend = df > 0.15 ? "↑ steigend" : df < -0.15 ? "↓ fallend" : "→ stabil";
-  }
-  const cell = (l, v, c = "") => `<div><div class="text-xs text-slate-400">${l}</div><div class="font-semibold tabular-nums ${c}">${v}</div></div>`;
-  return `
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-3 border-b border-slate-800">
-      ${cell("Ø", fmtNote(a), noteColorClass(a))}
-      ${cell("Klassen-Ø", cl != null ? fmtNote(cl) : "–")}
-      ${cell("Differenz zur Klasse", diff != null ? (diff > 0 ? "+" : "") + fmtNote(diff) : "–", diff == null ? "" : diff >= 0 ? "text-emerald-400" : "text-rose-400")}
-      ${cell("Trend", trend)}
-      ${cell("Beste Note", fmtNote(best.grade))}
-      ${cell("Schlechteste Note", fmtNote(worst.grade), worst.grade < 4 ? "text-rose-400" : "")}
-      ${cell("Prüfungen", ex.length + " (Gewicht " + (Math.round(w * 100) / 100) + ")")}
-      ${cell("Letzte Note", fmtNote(ex[ex.length - 1].grade))}
-    </div>
-    <div class="relative h-52 my-3"><canvas id="gch-${gEsc(s.id)}"></canvas></div>
-  `;
-}
+    function gColor(v) {
+      if (v == null || Number.isNaN(v)) return "text-slate-400";
+      if (v >= 5.0) return "text-emerald-400";
+      if (v >= 4.0) return "text-teal-300";
+      return "text-rose-400";
+    }
 
-function gradeChart(sid) {
-  const d = gReadGrades();
-  if (!d) return;
-  const s = (d.subjects || []).find(x => x.id === sid);
-  if (!s) return;
-  const ex = [...(s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade))]
-    .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
-  if (!ex.length) return;
-  let W = 0, S = 0;
-  const run = ex.map(e => {
-    const wt = Number(e.weight) || 1;
-    W += wt;
-    S += e.grade * wt;
-    return +(S / W).toFixed(3);
-  });
-  const labels = ex.map((e, idx) => e.date ? String(e.date).slice(5).split("-").reverse().join(".") : `P${idx + 1}`);
-  const vals = [...ex.map(e => e.grade), ...ex.map(e => e.avg).filter(x => typeof x === "number")];
-  gMk("gch-" + sid, {
-    type: "line",
-    data: {
-      labels,
-      datasets: [
-        { label: "Note", data: ex.map(e => e.grade), borderColor: "#14b8a6", backgroundColor: "#14b8a6", tension: 0.2, pointRadius: 4 },
+    // ---- Noten: Statistiken und Diagramme ----
+    const gCharts = {};
+    function gMk(id, cfg) {
+      const el = document.getElementById(id); if (!el || typeof Chart === "undefined") return;
+      if (gCharts[id]) gCharts[id].destroy();
+      gCharts[id] = new Chart(el, cfg);
+    }
+    function gAx(vals) {
+      const clean = (vals || []).filter(x => typeof x === "number" && !Number.isNaN(x));
+      const lo = clean.length ? Math.min(3, Math.floor(Math.min(...clean))) : 1;
+      return {
+        x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
+        y: { min: lo, max: 6, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } }
+      };
+    }
+    function gClassAvg(s) {
+      const wc = (s.exams || []).filter(e => typeof e.grade === "number" && typeof e.avg === "number");
+      const w = wc.reduce((x, e) => x + (Number(e.weight) || 1), 0);
+      if (w > 0) return wc.reduce((x, e) => x + e.avg * (Number(e.weight) || 1), 0) / w;
+      return typeof s.classAvg === "number" && !Number.isNaN(s.classAvg) ? s.classAvg : null;
+    }
+    function gOverallSeries(d) {
+      const dates = [...new Set((d.subjects || []).flatMap(s => (s.exams || []).filter(e => typeof e.grade === "number" && e.date).map(e => e.date)))].sort();
+      return dates.map(dt => {
+        const avgs = (d.subjects || [])
+          .map(s => gAvg({ exams: (s.exams || []).filter(e => typeof e.grade === "number" && (!e.date || e.date <= dt)) }))
+          .filter(x => x != null);
+        return avgs.length ? { date: dt, v: avgs.reduce((a, b) => a + b, 0) / avgs.length } : null;
+      }).filter(Boolean);
+    }
+
+    function gradeStats(s) {
+      const ex = [...(s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade))].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+      if (!ex.length) return "";
+      const a = gAvg(s), w = ex.reduce((x, e) => x + (Number(e.weight) || 1), 0), cl = gClassAvg(s), diff = cl != null && a != null ? a - cl : null;
+      const best = ex.reduce((m, e) => e.grade > m.grade ? e : m), worst = ex.reduce((m, e) => e.grade < m.grade ? e : m);
+      let trend = "–";
+      if (ex.length >= 3) {
+        const avg = l => l.reduce((x, e) => x + e.grade * (Number(e.weight) || 1), 0) / l.reduce((x, e) => x + (Number(e.weight) || 1), 0);
+        const df = avg(ex.slice(-2)) - avg(ex.slice(0, -2));
+        trend = df > 0.15 ? "↑ steigend" : df < -0.15 ? "↓ fallend" : "→ stabil";
+      }
+      const cell = (l, v, c = "") => `<div><div class="text-xs text-slate-400">${l}</div><div class="font-semibold tabular-nums ${c}">${v}</div></div>`;
+      return `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-3">
+        ${cell("Ø", gFmt(a), gColor(a))}
+        ${cell("Klassen-Ø", cl != null ? cl.toFixed(3) : "–")}
+        ${cell("Differenz zur Klasse", diff != null ? (diff > 0 ? "+" : "") + diff.toFixed(2) : "–", diff == null ? "" : diff >= 0 ? "text-emerald-400" : "text-rose-400")}
+        ${cell("Trend", trend)}
+        ${cell("Beste Note", best.grade)}
+        ${cell("Schlechteste Note", worst.grade, worst.grade < 4 ? "text-rose-400" : "")}
+        ${cell("Prüfungen", ex.length + " (Gewicht " + (Math.round(w * 100) / 100) + ")")}
+        ${cell("Letzte Note", ex[ex.length - 1].grade)}</div>
+        <div class="relative h-56 mb-3"><canvas id="gch-${gEsc(s.id)}"></canvas></div>`;
+    }
+
+    function gradeOverviewCard(d) {
+      const n = (d.subjects || []).filter(s => gAvg(s) != null).length;
+      if (!n) return "";
+      return `<div class="grid lg:grid-cols-2 gap-4">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5"><div class="text-sm font-medium text-teal-300 mb-2">Verlauf Gesamtschnitt</div><div class="relative h-60"><canvas id="gch-all"></canvas></div></div>
+        <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5"><div class="text-sm font-medium text-teal-300 mb-2">Fächer: mein Ø gegen Klassen-Ø</div><div class="relative" style="height:${Math.max(240, n * 34)}px"><canvas id="gch-cmp"></canvas></div></div></div>`;
+    }
+
+    function gradeChart(sid) {
+      const d = gData(); if (!d) return;
+      const s = (d.subjects || []).find(x => x.id === sid); if (!s) return;
+      const ex = [...(s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade))].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+      if (!ex.length) return;
+      let W = 0, S = 0;
+      const run = ex.map(e => { const wt = Number(e.weight) || 1; W += wt; S += e.grade * wt; return +(S / W).toFixed(3); });
+      const vals = [...ex.map(e => e.grade), ...ex.map(e => e.avg).filter(x => typeof x === "number")];
+      gMk("gch-" + sid, { type: "line", data: { labels: ex.map((e, i) => e.date ? gDate(e.date).slice(0, 5) : "P" + (i + 1)), datasets: [
+        { label: "Note", data: ex.map(e => e.grade), borderColor: "#14b8a6", backgroundColor: "#14b8a6", tension: 0.2, pointRadius: 5 },
         { label: "Mein Ø", data: run, borderColor: "#f59e0b", borderDash: [6, 4], pointRadius: 0, stepped: true },
         { label: "Klasse", data: ex.map(e => typeof e.avg === "number" ? e.avg : null), borderColor: "#64748b", backgroundColor: "#64748b", showLine: false, pointStyle: "rectRot", pointRadius: 5 }
-      ]
-    },
-    options: {
-      maintainAspectRatio: false,
-      scales: gAx(vals),
-      plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 10 } } }
+      ] }, options: { maintainAspectRatio: false, scales: gAx(vals), plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 10 } } } } });
     }
-  });
-}
 
-function gradeCharts(d) {
-  if (!d) return;
-  const ser = gOverallSeries(d);
-  if (ser.length) {
-    gMk("gch-all", {
-      type: "line",
-      data: {
-        labels: ser.map(x => String(x.date).slice(5).split("-").reverse().join(".")),
-        datasets: [{ label: "Gesamtschnitt", data: ser.map(x => +x.v.toFixed(3)), borderColor: "#14b8a6", backgroundColor: "#14b8a6", tension: 0.2, pointRadius: 4 }]
-      },
-      options: { maintainAspectRatio: false, scales: gAx(ser.map(x => x.v)), plugins: { legend: { display: false } } }
-    });
-  }
-  const subs = (d.subjects || []).filter(s => gSubjAvg(s) != null);
-  if (subs.length) {
-    const lo = Math.min(3, Math.floor(Math.min(...subs.map(gSubjAvg))));
-    gMk("gch-cmp", {
-      type: "bar",
-      data: {
-        labels: subs.map(s => s.name),
-        datasets: [
-          { label: "Mein Ø", data: subs.map(s => +gSubjAvg(s).toFixed(3)), backgroundColor: "#14b8a6" },
-          { label: "Klassen-Ø", data: subs.map(s => { const c = gSubjClassAvg(s); return c == null ? null : +c.toFixed(3); }), backgroundColor: "#64748b" }
-        ]
-      },
-      options: {
-        indexAxis: "y",
-        maintainAspectRatio: false,
-        scales: {
-          x: { min: lo, max: 6, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
-          y: { ticks: { color: "#cbd5e1" }, grid: { display: false } }
-        },
-        plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 10 } } }
+    function gradeCharts(d) {
+      if (!d) return;
+      const ser = gOverallSeries(d);
+      if (ser.length) gMk("gch-all", { type: "line", data: { labels: ser.map(x => gDate(x.date).slice(0, 5)), datasets: [
+        { label: "Gesamtschnitt", data: ser.map(x => +x.v.toFixed(3)), borderColor: "#14b8a6", backgroundColor: "#14b8a6", tension: 0.2, pointRadius: 4 }
+      ] }, options: { maintainAspectRatio: false, scales: gAx(ser.map(x => x.v)), plugins: { legend: { display: false } } } });
+      const subs = (d.subjects || []).filter(s => gAvg(s) != null);
+      if (subs.length) {
+        const lo = Math.min(3, Math.floor(Math.min(...subs.map(gAvg))));
+        gMk("gch-cmp", { type: "bar", data: { labels: subs.map(s => s.name), datasets: [
+          { label: "Mein Ø", data: subs.map(s => +gAvg(s).toFixed(3)), backgroundColor: "#14b8a6" },
+          { label: "Klassen-Ø", data: subs.map(s => { const c = gClassAvg(s); return c == null ? null : +c.toFixed(3); }), backgroundColor: "#64748b" }
+        ] }, options: { indexAxis: "y", maintainAspectRatio: false, scales: { x: { min: lo, max: 6, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } }, y: { ticks: { color: "#cbd5e1" }, grid: { display: false } } }, plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 10 } } } } });
       }
-    });
-  }
-  (d.subjects || []).forEach(s => gradeChart(s.id));
-}
-
-function gradeOverviewCard(d) {
-  const n = (d.subjects || []).filter(s => gSubjAvg(s) != null).length;
-  if (!n) return "";
-  return `
-    <div class="grid lg:grid-cols-2 gap-4">
-      <div class="fd-card">
-        <div class="text-sm font-medium text-teal-300 mb-2">Verlauf Gesamtschnitt</div>
-        <div class="relative h-60"><canvas id="gch-all"></canvas></div>
-      </div>
-      <div class="fd-card">
-        <div class="text-sm font-medium text-teal-300 mb-2">Fächer: mein Ø gegen Klassen-Ø</div>
-        <div class="relative" style="height:${Math.max(220, n * 34)}px"><canvas id="gch-cmp"></canvas></div>
-      </div>
-    </div>
-  `;
-}
-
-function gradeRankCard(d) {
-  const r = (d.subjects || [])
-    .map(s => ({ s, a: gSubjAvg(s), c: gSubjClassAvg(s) }))
-    .filter(x => x.a != null && x.c != null)
-    .map(x => ({ ...x, df: x.a - x.c }))
-    .sort((x, y) => y.df - x.df);
-  if (!r.length) return "";
-  const max = Math.max(0.5, ...r.map(x => Math.abs(x.df)));
-  return `
-    <div class="fd-card space-y-2.5">
-      <div class="text-sm font-medium text-teal-300">Rangliste: Abstand zur Klasse</div>
-      <p class="text-xs text-slate-400">Mein Ø minus Klassen-Ø. Grün (rechts): besser als die Klasse, rot (links): schlechter.</p>
-      ${r.map((x, i) => {
-        const w = Math.abs(x.df) / max * 50;
-        const pos = x.df >= 0;
-        return `
-          <div class="flex items-center gap-3 text-sm">
-            <span class="w-5 text-slate-500">${i + 1}</span>
-            <span class="w-36 sm:w-44 truncate">${gEsc(x.s.name)}</span>
-            <div class="relative flex-1 h-2.5 rounded bg-slate-800">
-              <div class="absolute inset-y-0 left-1/2 w-px bg-slate-600"></div>
-              <div class="absolute inset-y-0 rounded ${pos ? "bg-emerald-500" : "bg-rose-500"}" style="${pos ? "left:50%" : "right:50%"};width:${w}%"></div>
-            </div>
-            <span class="w-16 text-right tabular-nums ${pos ? "text-emerald-400" : "text-rose-400"}">${pos ? "+" : ""}${fmtNote(x.df)}</span>
-            <span class="hidden sm:inline w-28 text-right text-xs text-slate-400">${fmtNote(x.a)} / ${fmtNote(x.c)}</span>
-          </div>
-        `;
-      }).join("")}
-    </div>
-  `;
-}
-
-function gTodayIso() {
-  const dt = new Date();
-  return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
-}
-function gKeyDate(dt) {
-  return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
-}
-function gFc(d) {
-  d.fc = d.fc || { cal: "", all: false, rows: {} };
-  d.fc.rows = d.fc.rows || {};
-  return d.fc;
-}
-function gGuessSubj(d, text) {
-  const t = String(text || "").toLowerCase();
-  for (const s of (d.subjects || [])) {
-    const first = String(s.name || "").toLowerCase().split(/[\s,]+/)[0];
-    if ((first.length >= 4 && t.includes(first)) || new RegExp("(^|[^a-z])" + s.id + "-", "i").test(String(text || ""))) {
-      return s.id;
+      (d.subjects || []).forEach(s => { if (gradeOpen[s.id]) gradeChart(s.id); });
     }
-  }
-  return "";
-}
 
-function gfRows(d) {
-  const fc = gFc(d);
-  const today = gTodayIso();
-  const rows = [];
-  (d.subjects || []).forEach(s => {
-    (s.exams || []).forEach(e => {
-      if ((e.grade == null || e.grade === "") && e.date && e.date >= today) {
-        rows.push({ key: "x:" + e.id, date: e.date, title: e.title || "Prüfung", sub: s.id, w: Number(e.weight) || 1, on: true, fixed: true });
+    // ---- Noten: Rangliste und Prognose ----
+    let gfList = [];
+    const GF_RE = /(prüfung|pruefung|prfg|test|klausur|probe|lernkontrolle|\(p\)|\(k\))/i;
+    function gKey(dt) { return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0"); }
+    function gFc(d) { d.fc = d.fc || { cal: "", all: false, rows: {} }; d.fc.rows = d.fc.rows || {}; return d.fc; }
+    function gGuess(d, text) {
+      const t = String(text || "").toLowerCase();
+      for (const s of (d.subjects || [])) {
+        const first = String(s.name || "").toLowerCase().split(/[\s,]+/)[0];
+        if ((first.length >= 4 && t.includes(first)) || new RegExp("(^|[^a-z])" + s.id + "-", "i").test(String(text || ""))) return s.id;
       }
-    });
-  });
-  if (typeof calEvents === "function") {
-    const all = calEvents();
-    const names = [...new Set(all.map(e => e.cal))];
-    const cal = fc.cal || names.find(n => /schul/i.test(n)) || "*";
-    const horizon = Date.now() + 60 * 864e5;
-    all.filter(e => (cal === "*" || e.cal === cal) && e.en >= new Date() && e.s.getTime() <= horizon).forEach(e => {
-      const hit = GF_RE.test(e.title);
-      if (!hit && !fc.all) return;
-      const sub = gGuessSubj(d, e.title + " " + (e.location || ""));
-      const date = gKeyDate(e.s);
-      if (rows.some(r => r.fixed && r.sub === sub && r.date === date)) return;
-      rows.push({ key: "c:" + e.id, date, title: e.title, sub, w: 1, on: hit, fixed: false });
-    });
-  }
-  rows.sort((a, b) => a.date.localeCompare(b.date));
-  return rows.slice(0, 60).map(r => {
-    const o = fc.rows[r.key] || {};
-    const subj = o.sub ?? r.sub;
-    const s = (d.subjects || []).find(x => x.id === subj);
-    const base = s && gSubjAvg(s) != null ? +gSubjAvg(s).toFixed(2) : 5;
-    return { ...r, sub: subj, w: o.w ?? r.w, g: o.g ?? base, on: o.on ?? r.on };
-  });
-}
-
-function gfSet(i, field, val) {
-  const d = gReadGrades();
-  const r = gfList[i];
-  if (!d || !r) return;
-  const o = gFc(d).rows[r.key] = gFc(d).rows[r.key] || {};
-  if (field === "on") o.on = !!val;
-  else if (field === "sub") { o.sub = val; delete o.g; }
-  else {
-    const n = parseFloat(String(val).replace(",", "."));
-    if (isFinite(n)) o[field] = n;
-  }
-  gWriteGrades(d);
-  gfRender();
-}
-
-function gfCal(v) { const d = gReadGrades(); if (!d) return; gFc(d).cal = v; gWriteGrades(d); gfRender(); }
-function gfAll(c) { const d = gReadGrades(); if (!d) return; gFc(d).all = !!c; gWriteGrades(d); gfRender(); }
-function gfScenario(mode) {
-  const d = gReadGrades();
-  if (!d) return;
-  gfList.forEach(r => {
-    const o = gFc(d).rows[r.key] = gFc(d).rows[r.key] || {};
-    if (mode === "avg") delete o.g;
-    else o.g = mode === "best" ? 6 : 4;
-  });
-  gWriteGrades(d);
-  gfRender();
-}
-
-function gfRender() {
-  const box = document.getElementById("gf-card");
-  const d = gReadGrades();
-  if (!box || !d) return;
-  const fc = gFc(d);
-  gfList = gfRows(d);
-  const names = typeof calEvents === "function" ? [...new Set(calEvents().map(e => e.cal))] : [];
-  const cur = fc.cal || names.find(n => /schul/i.test(n)) || "*";
-  const inp = "rounded bg-slate-950 border border-slate-700 px-1.5 py-0.5 text-slate-100 text-sm";
-  const sc = "px-3 py-1 rounded-full border border-slate-700 text-xs text-slate-300 hover:bg-slate-800";
-
-  const head = `
-    <div class="flex flex-wrap items-center gap-2 text-sm">
-      ${names.length ? `<span class="text-slate-400">Kalender</span><select onchange="gfCal(this.value)" class="${inp}"><option value="*" ${cur === "*" ? "selected" : ""}>Alle</option>${names.map(n => `<option ${n === cur ? "selected" : ""}>${gEsc(n)}</option>`).join("")}</select>` : ""}
-      <label class="flex items-center gap-1.5 text-slate-400"><input type="checkbox" ${fc.all ? "checked" : ""} onchange="gfAll(this.checked)"> Alle Termine zeigen</label>
-      <span class="sm:ml-auto flex gap-2">
-        <button type="button" onclick="gfScenario('avg')" class="${sc}">Wie bisher</button>
-        <button type="button" onclick="gfScenario('best')" class="${sc}">Alle 6.0</button>
-        <button type="button" onclick="gfScenario('bad')" class="${sc}">Alle 4.0</button>
-      </span>
-    </div>
-  `;
-
-  const rowsHtml = gfList.map((r, i) => `
-    <div class="flex flex-wrap items-center gap-2 py-1.5 border-t border-slate-800 text-sm">
-      <input type="checkbox" ${r.on ? "checked" : ""} onchange="gfSet(${i},'on',this.checked)">
-      <span class="w-20 shrink-0 text-xs text-slate-400">${r.date ? r.date.split("-").reverse().join(".") : "–"}</span>
-      <span class="flex-1 min-w-40 truncate" title="${gEsc(r.title)}">${gEsc(r.title)}</span>
-      <select onchange="gfSet(${i},'sub',this.value)" class="${inp}"><option value="">Fach wählen</option>${(d.subjects || []).map(s => `<option value="${gEsc(s.id)}" ${s.id === r.sub ? "selected" : ""}>${gEsc(s.name)}</option>`).join("")}</select>
-      <input value="${r.w}" inputmode="decimal" onchange="gfSet(${i},'w',this.value)" class="${inp} w-12" title="Gewicht">
-      <input value="${r.g}" inputmode="decimal" onchange="gfSet(${i},'g',this.value)" class="${inp} w-14" title="angenommene Note">
-    </div>
-  `).join("") || `<p class="text-sm text-slate-500 py-2">Keine anstehenden Prüfungen gefunden. Aktiviere "Alle Termine zeigen" oder wähle einen anderen Kalender.</p>`;
-
-  const on = gfList.filter(r => r.on && r.sub);
-  const res = (d.subjects || []).map(s => {
-    const add = on.filter(r => r.sub === s.id);
-    const ex = [
-      ...(s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade)).map(e => ({ g: e.grade, w: Number(e.weight) || 1 })),
-      ...add.map(r => ({ g: r.g, w: r.w }))
-    ];
-    const W = ex.reduce((a, e) => a + e.w, 0);
-    return { s, cur: gSubjAvg(s), fc: W ? ex.reduce((a, e) => a + e.g * e.w, 0) / W : null, n: add.length };
-  }).filter(x => x.fc != null);
-
-  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
-  const oc = mean(res.filter(x => x.cur != null).map(x => x.cur));
-  const of = mean(res.map(x => x.fc));
-  const dl = (a, b) => a == null || b == null ? "" : ((b - a) >= 0 ? "+" : "") + fmtNote(b - a);
-  const dc = (a, b) => a == null || b == null ? "" : b >= a ? "text-emerald-400" : "text-rose-400";
-  const aff = res.filter(x => x.n > 0).sort((a, b) => (a.fc - a.cur) - (b.fc - b.cur));
-
-  const out = `
-    <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-4 space-y-2">
-      <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-        <div><div class="text-xs text-slate-400">Gesamt-Ø aktuell</div><div class="text-xl font-semibold tabular-nums">${fmtNote(oc)}</div></div>
-        <div><div class="text-xs text-slate-400">Prognose</div><div class="text-xl font-semibold tabular-nums ${noteColorClass(of)}">${fmtNote(of)} <span class="text-sm ${dc(oc, of)}">${dl(oc, of)}</span></div></div>
-      </div>
-      ${aff.map(x => `
-        <div class="flex items-center gap-3 text-sm border-t border-slate-800 pt-1.5">
-          <span class="flex-1 truncate">${gEsc(x.s.name)} <span class="text-xs text-slate-500">(${x.n} Prüf.)</span></span>
-          <span class="tabular-nums text-slate-400">${fmtNote(x.cur)}</span>
-          <span class="text-slate-500">→</span>
-          <span class="tabular-nums font-semibold ${noteColorClass(x.fc)}">${fmtNote(x.fc)}</span>
-          <span class="w-16 text-right tabular-nums ${dc(x.cur, x.fc)}">${dl(x.cur, x.fc)}</span>
-        </div>
-      `).join("")}
-      ${aff.length ? "" : `<p class="text-xs text-slate-500">Hake oben Prüfungen an und wähle ein Fach, dann erscheint die Prognose.</p>`}
-    </div>
-  `;
-  box.innerHTML = head + `<div class="max-h-72 overflow-y-auto">${rowsHtml}</div>` + out;
-}
-
-function gradeForecastCard(d) {
-  return `
-    <div class="fd-card space-y-3">
-      <div>
-        <div class="text-sm font-medium text-teal-300">Prognose: Was wäre wenn?</div>
-        <p class="text-xs text-slate-400">Anstehende Prüfungen aus deinen Noten und dem Kalender. Hake an, was zählt, wähle das Fach und trage die angenommene Note ein.</p>
-      </div>
-      <div id="gf-card" class="space-y-3"></div>
-    </div>
-  `;
-}
-
-function gradesStartCard() {
-  const d = gReadGrades();
-  const subs = d && Array.isArray(d.subjects) ? d.subjects : [];
-  const avgs = subs.map(gSubjAvg).filter(x => x != null);
-  const overall = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
-  return `
-    <div onclick="switchTab('grades')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-1.5 hover:border-teal-600/60">
-      <h2 class="text-sm font-medium text-teal-300">Noten</h2>
-      <p class="text-lg font-semibold tabular-nums ${noteColorClass(overall)}">${overall != null ? "Ø " + fmtNote(overall) : "Keine Noten"}</p>
-      <p class="text-xs text-slate-400">${subs.length} Fächer erfasst</p>
-    </div>
-  `;
-}
-
-function moodSet(val) {
-  const today = gTodayIso();
-  const mood = readLocal("mood", {}) || {};
-  mood[today] = val;
-  localStorage.setItem("lifeos_mood", JSON.stringify(mood));
-  if (typeof Store !== "undefined" && Store && typeof Store.set === "function") {
-    Store.set("mood", mood);
-  }
-  if (activeTab === "start") renderStart();
-}
-
-function moodStartCard() {
-  const today = gTodayIso();
-  const mood = readLocal("mood", {}) || {};
-  const cur = mood[today] || null;
-  const opts = [
-    { k: "super", lbl: "😄 Super" },
-    { k: "ok", lbl: "🙂 Gut" },
-    { k: "mittel", lbl: "😐 Mittel" },
-    { k: "muede", lbl: "😴 Müde" }
-  ];
-  return `
-    <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <div class="text-sm font-medium text-teal-300">Tages-Check-in</div>
-        <div class="text-xs text-slate-400">Wie fühlst du dich heute (${today.split("-").reverse().join(".")})?</div>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        ${opts.map(o => `<button type="button" onclick="moodSet('${o.k}')" class="px-3 py-1.5 rounded-lg border text-sm ${cur === o.k ? "bg-teal-700 border-teal-600 text-white" : "border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800"}">${o.lbl}</button>`).join("")}
-      </div>
-    </div>
-  `;
-}
-
-function gEsc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-function getNotenState() {
-  const saved = readLocal("lifeos_grades_v2", null) || readLocal("grades", null);
-  if (saved && Array.isArray(saved.subjects)) {
-    return {
-      target: Number(saved.target ?? 5.0) || 5.0,
-      subjects: saved.subjects
-    };
-  }
-  return {
-    target: 5.0,
-    subjects: [
-      {
-        id: "de",
-        name: "Deutsch",
-        classAvg: 4.65,
-        exams: [
-          { id: "de1", title: "Test zum Einstieg", grade: 5.5, weight: 1.0 },
-          { id: "de2", title: "Antigone und Dramatik", grade: 5.7, weight: 1.0 }
-        ]
-      },
-      {
-        id: "ma",
-        name: "Mathematik",
-        classAvg: 4.74,
-        exams: [
-          { id: "ma1", title: "Standorttest", grade: 5.2, weight: 1.0 },
-          { id: "ma2", title: "Lineare Funktionen", grade: 5.9, weight: 1.0 }
-        ]
-      },
-      {
-        id: "en",
-        name: "Englisch",
-        classAvg: 4.97,
-        exams: [
-          { id: "en1", title: "File 1", grade: 5.4, weight: 1.0 },
-          { id: "en2", title: "File 2", grade: 5.0, weight: 1.0 }
-        ]
+      return "";
+    }
+    function gfRows(d) {
+      const fc = gFc(d), today = gToday(), rows = [];
+      (d.subjects || []).forEach(s => (s.exams || []).forEach(e => {
+        if ((e.grade == null || e.grade === "") && e.date && e.date >= today) rows.push({ key: "x:" + e.id, date: e.date, title: e.title, sub: s.id, w: e.weight, on: true, fixed: true });
+      }));
+      if (typeof calEvents === "function") {
+        const all = calEvents(), names = [...new Set(all.map(e => e.cal))];
+        const cal = fc.cal || names.find(n => /schul/i.test(n)) || "*", horizon = Date.now() + 60 * 864e5;
+        all.filter(e => (cal === "*" || e.cal === cal) && e.en >= new Date() && e.s.getTime() <= horizon).forEach(e => {
+          const hit = GF_RE.test(e.title);
+          if (!hit && !fc.all) return;
+          const sub = gGuess(d, e.title + " " + (e.location || "")), date = gKey(e.s);
+          if (rows.some(r => r.fixed && r.sub === sub && r.date === date)) return;
+          rows.push({ key: "c:" + e.id, date, title: e.title, sub, w: 1, on: hit, fixed: false });
+        });
       }
-    ]
-  };
-}
+      rows.sort((a, b) => a.date.localeCompare(b.date));
+      return rows.slice(0, 60).map(r => {
+        const o = fc.rows[r.key] || {}, subj = o.sub ?? r.sub, s = (d.subjects || []).find(x => x.id === subj);
+        const base = s && gAvg(s) != null ? +gAvg(s).toFixed(2) : 5;
+        return { ...r, sub: subj, w: o.w ?? r.w, g: o.g ?? base, on: o.on ?? r.on };
+      });
+    }
+    function gfSet(i, field, val) {
+      const d = gData(), r = gfList[i]; if (!d || !r) return;
+      const o = gFc(d).rows[r.key] = gFc(d).rows[r.key] || {};
+      if (field === "on") o.on = !!val;
+      else if (field === "sub") { o.sub = val; delete o.g; }
+      else { const n = parseFloat(String(val).replace(",", ".")); if (isFinite(n)) o[field] = n; }
+      gSave(d); gfRender();
+    }
+    function gfCal(v) { const d = gData(); if (!d) return; gFc(d).cal = v; gSave(d); gfRender(); }
+    function gfAll(c) { const d = gData(); if (!d) return; gFc(d).all = !!c; gSave(d); gfRender(); }
+    function gfScenario(mode) {
+      const d = gData(); if (!d) return;
+      gfList.forEach(r => {
+        const o = gFc(d).rows[r.key] = gFc(d).rows[r.key] || {};
+        if (mode === "avg") delete o.g; else o.g = mode === "best" ? 6 : 4;
+      });
+      gSave(d); gfRender();
+    }
+    function gfRender() {
+      const box = document.getElementById("gf-card"), d = gData(); if (!box || !d) return;
+      const fc = gFc(d); gfList = gfRows(d);
+      const names = typeof calEvents === "function" ? [...new Set(calEvents().map(e => e.cal))] : [];
+      const cur = fc.cal || names.find(n => /schul/i.test(n)) || "*";
+      const inp = "rounded bg-slate-950 border border-slate-700 px-1.5 py-0.5 text-slate-100 text-sm";
+      const sc = "px-3 py-1 rounded-full border border-slate-700 text-xs text-slate-300 hover:bg-slate-800";
+      const head = `<div class="flex flex-wrap items-center gap-2 text-sm">
+        ${names.length ? `<span class="text-slate-400">Kalender</span><select onchange="gfCal(this.value)" class="${inp}"><option value="*" ${cur === "*" ? "selected" : ""}>Alle</option>${names.map(n => `<option ${n === cur ? "selected" : ""}>${gEsc(n)}</option>`).join("")}</select>` : ""}
+        <label class="flex items-center gap-1.5 text-slate-400"><input type="checkbox" ${fc.all ? "checked" : ""} onchange="gfAll(this.checked)"> Alle Termine zeigen</label>
+        <span class="sm:ml-auto flex gap-2"><button type="button" onclick="gfScenario('avg')" class="${sc}">Wie bisher</button><button type="button" onclick="gfScenario('best')" class="${sc}">Alle 6.0</button><button type="button" onclick="gfScenario('bad')" class="${sc}">Alle 4.0</button></span></div>`;
+      const rowsHtml = gfList.map((r, i) => `<div class="flex flex-wrap items-center gap-2 py-1.5 border-t border-slate-800 text-sm">
+        <input type="checkbox" ${r.on ? "checked" : ""} onchange="gfSet(${i},'on',this.checked)">
+        <span class="w-20 shrink-0 text-xs text-slate-400">${gDate(r.date)}</span>
+        <span class="flex-1 min-w-40 truncate" title="${gEsc(r.title)}">${gEsc(r.title)}</span>
+        <select onchange="gfSet(${i},'sub',this.value)" class="${inp}"><option value="">Fach wählen</option>${(d.subjects || []).map(s => `<option value="${gEsc(s.id)}" ${s.id === r.sub ? "selected" : ""}>${gEsc(s.name)}</option>`).join("")}</select>
+        <input value="${r.w}" inputmode="decimal" onchange="gfSet(${i},'w',this.value)" class="${inp} w-12" title="Gewicht">
+        <input value="${r.g}" inputmode="decimal" onchange="gfSet(${i},'g',this.value)" class="${inp} w-14" title="angenommene Note"></div>`).join("")
+        || `<p class="text-sm text-slate-500 py-2">Keine anstehenden Prüfungen gefunden. Aktiviere "Alle Termine zeigen" oder wähle einen anderen Kalender.</p>`;
 
-async function saveNotenState(state) {
-  await Store.set("lifeos_grades_v2", state);
-}
+      const on = gfList.filter(r => r.on && r.sub);
+      const res = (d.subjects || []).map(s => {
+        const add = on.filter(r => r.sub === s.id);
+        const ex = [...(s.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade)).map(e => ({ g: e.grade, w: Number(e.weight) || 1 })), ...add.map(r => ({ g: r.g, w: r.w }))];
+        const W = ex.reduce((a, e) => a + e.w, 0);
+        return { s, cur: gSubjAvg(s), fc: W ? ex.reduce((a, e) => a + e.g * e.w, 0) / W : null, n: add.length };
+      }).filter(x => x.fc != null);
+      const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+      const oc = mean(res.filter(x => x.cur != null).map(x => x.cur)), of = mean(res.map(x => x.fc));
+      const dl = (a, b) => a == null || b == null ? "" : ((b - a) >= 0 ? "+" : "") + (b - a).toFixed(2);
+      const dc = (a, b) => a == null || b == null ? "" : b >= a ? "text-emerald-400" : "text-rose-400";
+      const aff = res.filter(x => x.n > 0).sort((a, b) => (a.fc - a.cur) - (b.fc - b.cur));
+      const out = `<div class="rounded-xl bg-slate-950/60 border border-slate-800 p-4 space-y-2">
+        <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1"><div><div class="text-xs text-slate-400">Gesamt-Ø aktuell</div><div class="text-xl font-semibold tabular-nums">${gFmt(oc)}</div></div>
+        <div><div class="text-xs text-slate-400">Prognose</div><div class="text-xl font-semibold tabular-nums ${gColor(of)}">${gFmt(of)} <span class="text-sm ${dc(oc, of)}">${dl(oc, of)}</span></div></div></div>
+        ${aff.map(x => `<div class="flex items-center gap-3 text-sm border-t border-slate-800 pt-1.5"><span class="flex-1 truncate">${gEsc(x.s.name)} <span class="text-xs text-slate-500">(${x.n} Prüf.)</span></span><span class="tabular-nums text-slate-400">${gFmt(x.cur)}</span><span class="text-slate-500">→</span><span class="tabular-nums font-semibold ${gColor(x.fc)}">${gFmt(x.fc)}</span><span class="w-14 text-right tabular-nums ${dc(x.cur, x.fc)}">${dl(x.cur, x.fc)}</span></div>`).join("")}
+        ${aff.length ? "" : `<p class="text-xs text-slate-500">Hake oben Prüfungen an und wähle ein Fach, dann erscheint die Prognose.</p>`}</div>`;
+      box.innerHTML = head + `<div class="max-h-72 overflow-y-auto">${rowsHtml}</div>` + out;
+    }
+    function gradeForecastCard(d) {
+      return `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3"><div><div class="text-sm font-medium text-teal-300">Prognose: Was wäre wenn?</div>
+        <p class="text-xs text-slate-400">Anstehende Prüfungen aus deinen Noten und dem Kalender. Hake an, was zählt, wähle das Fach und trage die angenommene Note ein (Gewicht in der kleinen Zahl).</p></div><div id="gf-card" class="space-y-3"></div></div>`;
+    }
+    function gradeRankCard(d) {
+      const r = (d.subjects || []).map(s => ({ s, a: gAvg(s), c: gClassAvg(s) })).filter(x => x.a != null && x.c != null).map(x => ({ ...x, df: x.a - x.c })).sort((x, y) => y.df - x.df);
+      if (!r.length) return "";
+      const max = Math.max(0.5, ...r.map(x => Math.abs(x.df)));
+      return `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-2"><div class="text-sm font-medium text-teal-300">Rangliste: Abstand zur Klasse</div>
+        <p class="text-xs text-slate-400">Mein Ø minus Klassen-Ø. Grün (rechts): besser als die Klasse, rot (links): schlechter.</p>
+        ${r.map((x, i) => { const w = Math.abs(x.df) / max * 50, pos = x.df >= 0; return `<div class="flex items-center gap-3 text-sm"><span class="w-5 text-slate-500">${i + 1}</span><span class="w-36 sm:w-44 truncate">${gEsc(x.s.name)}</span>
+          <div class="relative flex-1 h-2.5 rounded bg-slate-800"><div class="absolute inset-y-0 left-1/2 w-px bg-slate-600"></div><div class="absolute inset-y-0 rounded ${pos ? "bg-emerald-500" : "bg-rose-500"}" style="${pos ? "left:50%" : "right:50%"};width:${w}%"></div></div>
+          <span class="w-14 text-right tabular-nums ${pos ? "text-emerald-400" : "text-rose-400"}">${pos ? "+" : ""}${x.df.toFixed(2)}</span><span class="hidden sm:inline w-24 text-right text-xs text-slate-500">${x.a.toFixed(2)} / ${x.c.toFixed(2)}</span></div>`; }).join("")}</div>`;
+    }
 
-function calcSubjectAvg(subj) {
-  const valid = (subj.exams || []).filter(e => typeof e.grade === "number" && !Number.isNaN(e.grade));
-  const wSum = valid.reduce((acc, e) => acc + (Number(e.weight) || 1), 0);
-  if (!wSum) return null;
-  const gSum = valid.reduce((acc, e) => acc + e.grade * (Number(e.weight) || 1), 0);
-  return gSum / wSum;
-}
-
-function fmtNote(v) {
-  if (v == null || Number.isNaN(v)) return "–";
-  return v.toFixed(2).replace(".", ",");
-}
-
-function noteColorClass(v) {
-  if (v == null || Number.isNaN(v)) return "text-slate-400";
-  if (v >= 5.0) return "text-emerald-400";
-  if (v >= 4.0) return "text-teal-300";
-  return "text-rose-400";
-}
-
-function renderGrades() {
-  const app = document.getElementById("app");
-  if (!app) return;
-
-  const state = getNotenState();
-  const subjectsWithAvg = state.subjects.map(s => ({
-    ...s,
-    avg: calcSubjectAvg(s)
-  }));
-
-  const validAvgs = subjectsWithAvg.filter(s => s.avg != null);
-  const overall = validAvgs.length
-    ? validAvgs.reduce((acc, s) => acc + s.avg, 0) / validAvgs.length
-    : null;
-
-  const totalExams = state.subjects.reduce((acc, s) => acc + (s.exams ? s.exams.length : 0), 0);
-  const diffTarget = overall != null ? overall - state.target : null;
-
-  // Rangliste nach Schnitt (absteigend)
-  const ranking = [...validAvgs].sort((a, b) => b.avg - a.avg);
-
-  app.innerHTML = `
-    <div class="space-y-6 max-w-5xl">
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="fd-card">
-          <div class="fd-lbl">Gesamtschnitt</div>
-          <div class="fd-val ${noteColorClass(overall)}">${fmtNote(overall)}</div>
-          <div class="text-xs text-slate-400 mt-1">${validAvgs.length} Fächer mit Note</div>
-        </div>
-        <div class="fd-card">
-          <div class="fd-lbl">Zielnote</div>
-          <div class="flex items-center gap-2 mt-1">
-            <input id="nt-target" type="number" step="0.1" min="1" max="6" value="${state.target}" class="fd-inp !mt-0 w-24" />
-            <button id="nt-save-target" type="button" class="fd-btn-p">OK</button>
-          </div>
-          <div class="text-xs mt-1 ${diffTarget == null ? "text-slate-400" : diffTarget >= 0 ? "text-emerald-400" : "text-amber-300"}">
-            ${diffTarget == null ? "Noch keine Note" : (diffTarget >= 0 ? "+" + fmtNote(diffTarget) + " über Ziel" : fmtNote(Math.abs(diffTarget)) + " unter Ziel")}
-          </div>
-        </div>
-        <div class="fd-card">
-          <div class="fd-lbl">Prüfungen</div>
-          <div class="fd-val">${totalExams}</div>
-          <div class="text-xs text-slate-400 mt-1">Gesamt erfasst</div>
-        </div>
-        <div class="fd-card">
-          <div class="fd-lbl">Bestes Fach</div>
-          <div class="fd-val text-emerald-400">${ranking.length ? fmtNote(ranking[0].avg) : "–"}</div>
-          <div class="text-xs text-slate-400 mt-1 truncate">${ranking.length ? gEsc(ranking[0].name) : "Keine Daten"}</div>
-        </div>
-      </div>
-
-      <!-- Rangliste -->
-      <div class="fd-card space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-base font-semibold text-teal-300">Rangliste Fächer</h2>
-          <span class="text-xs text-slate-400">Sortiert nach Schnitt</span>
-        </div>
-        ${ranking.length ? `
-          <div class="space-y-2">
-            ${ranking.map((item, idx) => {
-              const clsDiff = typeof item.classAvg === "number" ? item.avg - item.classAvg : null;
-              return `
-                <div class="flex items-center justify-between gap-3 rounded-lg bg-slate-900/80 border border-slate-800 px-3.5 py-2 text-sm">
-                  <div class="flex items-center gap-3 min-w-0">
-                    <span class="w-6 text-xs font-bold text-slate-400">#${idx + 1}</span>
-                    <span class="font-medium truncate">${gEsc(item.name)}</span>
-                  </div>
-                  <div class="flex items-center gap-4 shrink-0">
-                    ${clsDiff != null ? `<span class="text-xs ${clsDiff >= 0 ? "text-emerald-400" : "text-rose-400"}">Klasse ${clsDiff >= 0 ? "+" : ""}${fmtNote(clsDiff)}</span>` : ""}
-                    <span class="font-bold tabular-nums ${noteColorClass(item.avg)}">${fmtNote(item.avg)}</span>
-                  </div>
-                </div>
-              `;
-            }).join("")}
-          </div>
-        ` : `<p class="text-sm text-slate-400">Noch keine Noten für die Rangliste vorhanden.</p>`}
-      </div>
-
-      <!-- Neues Fach -->
-      <div class="fd-card space-y-3">
-        <h2 class="text-base font-semibold">Neues Fach hinzufügen</h2>
-        <div class="flex flex-wrap gap-2">
-          <input id="nt-new-subj" type="text" placeholder="z. B. Geschichte oder Physik" class="fd-inp !mt-0 flex-1 min-w-48" />
-          <button id="nt-add-subj" type="button" class="fd-btn-p">+ Fach hinzufügen</button>
-        </div>
-      </div>
-
-      <!-- Fächer & Prüfungen -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        ${subjectsWithAvg.map(s => `
-          <div class="fd-card space-y-3">
-            <div class="flex items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
-              <div>
-                <h3 class="font-semibold text-base">${gEsc(s.name)}</h3>
-                <div class="text-xs text-slate-400">
-                  Schnitt: <strong class="tabular-nums ${noteColorClass(s.avg)}">${fmtNote(s.avg)}</strong>
-                  · ${(s.exams || []).length} Prüfungen
-                </div>
-              </div>
-              <button type="button" data-nt-del-subj="${gEsc(s.id)}" class="fd-btn !py-1 !text-xs !text-rose-400">Löschen</button>
-            </div>
-
-            <div class="space-y-1.5">
-              ${(s.exams || []).length ? (s.exams || []).map(ex => `
-                <div class="flex items-center justify-between gap-2 rounded-lg bg-slate-900/75 px-3 py-2 text-sm">
-                  <div class="min-w-0">
-                    <div class="font-medium truncate">${gEsc(ex.title || "Prüfung")}</div>
-                    <div class="text-xs text-slate-400">Gewicht: ${Number(ex.weight || 1).toFixed(2).replace(".", ",")}</div>
-                  </div>
-                  <div class="flex items-center gap-3 shrink-0">
-                    <span class="font-semibold tabular-nums ${noteColorClass(ex.grade)}">${fmtNote(ex.grade)}</span>
-                    <button type="button" data-nt-del-ex="${gEsc(s.id)}:${gEsc(ex.id)}" class="text-xs text-slate-400 hover:text-rose-400">×</button>
-                  </div>
-                </div>
-              `).join("") : `<p class="text-xs text-slate-500">Noch keine Prüfungen in diesem Fach.</p>`}
-            </div>
-
-            <div class="grid grid-cols-12 gap-2 pt-2 border-t border-slate-800">
-              <input data-nt-ex-title="${gEsc(s.id)}" type="text" placeholder="Prüfungstitel" class="fd-inp !mt-0 col-span-5 text-sm" />
-              <input data-nt-ex-grade="${gEsc(s.id)}" type="number" step="0.1" min="1" max="6" placeholder="Note" class="fd-inp !mt-0 col-span-3 text-sm" />
-              <input data-nt-ex-weight="${gEsc(s.id)}" type="number" step="0.25" min="0.25" value="1" placeholder="Gew." class="fd-inp !mt-0 col-span-2 text-sm" />
-              <button type="button" data-nt-add-ex="${gEsc(s.id)}" class="fd-btn-p col-span-2 !px-2 text-xs">+</button>
-            </div>
-          </div>
-        `).join("")}
-      </div>
-    </div>
-  `;
-
-  const saveTargetBtn = document.getElementById("nt-save-target");
-  if (saveTargetBtn) {
-    saveTargetBtn.onclick = async () => {
-      const val = parseFloat(String(document.getElementById("nt-target").value || "5").replace(",", "."));
-      if (Number.isFinite(val) && val >= 1 && val <= 6) {
-        state.target = val;
-        await saveNotenState(state);
-        renderGrades();
-      }
-    };
-  }
-
-  const addSubjBtn = document.getElementById("nt-add-subj");
-  if (addSubjBtn) {
-    addSubjBtn.onclick = async () => {
-      const inp = document.getElementById("nt-new-subj");
-      const name = (inp && inp.value ? inp.value : "").trim();
+    function gAddSubj() {
+      const inp = document.getElementById("g-new-sub");
+      const name = (inp?.value || "").trim();
       if (!name) return;
-      state.subjects.push({
-        id: "s-" + Date.now().toString(36),
-        name,
-        classAvg: null,
-        exams: []
-      });
-      await saveNotenState(state);
+      const d = gData();
+      d.subjects.push({ id: "s-" + Date.now().toString(36), name, classAvg: null, exams: [] });
+      gSave(d);
       renderGrades();
-    };
-  }
+    }
 
-  app.querySelectorAll("[data-nt-del-subj]").forEach(btn => {
-    btn.onclick = async () => {
-      const sid = btn.getAttribute("data-nt-del-subj");
-      state.subjects = state.subjects.filter(s => s.id !== sid);
-      await saveNotenState(state);
+    function gDelSubj(sid) {
+      const d = gData();
+      d.subjects = (d.subjects || []).filter(s => s.id !== sid);
+      delete gradeOpen[sid];
+      gSave(d);
       renderGrades();
-    };
-  });
+    }
 
-  app.querySelectorAll("[data-nt-add-ex]").forEach(btn => {
-    btn.onclick = async () => {
-      const sid = btn.getAttribute("data-nt-add-ex");
-      const titleEl = app.querySelector(`[data-nt-ex-title="${sid}"]`);
-      const gradeEl = app.querySelector(`[data-nt-ex-grade="${sid}"]`);
-      const weightEl = app.querySelector(`[data-nt-ex-weight="${sid}"]`);
-
-      const title = (titleEl && titleEl.value ? titleEl.value : "").trim() || "Prüfung";
-      const grade = parseFloat(String(gradeEl && gradeEl.value ? gradeEl.value : "").replace(",", "."));
-      const weight = parseFloat(String(weightEl && weightEl.value ? weightEl.value : "1").replace(",", ".")) || 1;
-
-      if (!Number.isFinite(grade) || grade < 1 || grade > 6) return;
-      const subj = state.subjects.find(s => s.id === sid);
-      if (!subj) return;
-
-      subj.exams = subj.exams || [];
-      subj.exams.push({
-        id: "e-" + Date.now().toString(36),
-        title,
-        grade,
-        weight
-      });
-      await saveNotenState(state);
+    function gAddExam(sid) {
+      const d = gData();
+      const s = (d.subjects || []).find(x => x.id === sid);
+      if (!s) return;
+      const tEl = document.getElementById("g-ex-t-" + sid);
+      const gEl = document.getElementById("g-ex-g-" + sid);
+      const aEl = document.getElementById("g-ex-a-" + sid);
+      const wEl = document.getElementById("g-ex-w-" + sid);
+      const dEl = document.getElementById("g-ex-d-" + sid);
+      const title = (tEl?.value || "").trim() || "Prüfung";
+      const rawG = String(gEl?.value ?? "").trim().replace(",", ".");
+      const grade = rawG === "" ? null : parseFloat(rawG);
+      if (grade != null && (!Number.isFinite(grade) || grade < 1 || grade > 6)) return;
+      const rawA = String(aEl?.value ?? "").trim().replace(",", ".");
+      const avg = rawA === "" ? null : parseFloat(rawA);
+      const weight = parseFloat(String(wEl?.value || "1").replace(",", ".")) || 1;
+      const date = dEl?.value || gToday();
+      s.exams = s.exams || [];
+      s.exams.push({ id: "e-" + Date.now().toString(36), title, date, grade, avg: Number.isFinite(avg) ? avg : null, weight });
+      gradeOpen[sid] = true;
+      gSave(d);
       renderGrades();
-    };
-  });
+    }
 
-  gradeCharts(state);
-  gfRender();
-
-    app.querySelectorAll("[data-nt-del-ex]").forEach(btn => {
-    btn.onclick = async () => {
-      const raw = btn.getAttribute("data-nt-del-ex") || "";
-      const [sid, eid] = raw.split(":");
-      const subj = state.subjects.find(s => s.id === sid);
-      if (!subj) return;
-      subj.exams = (subj.exams || []).filter(e => e.id !== eid);
-      await saveNotenState(state);
+    function gDelExam(sid, eid) {
+      const d = gData();
+      const s = (d.subjects || []).find(x => x.id === sid);
+      if (!s) return;
+      s.exams = (s.exams || []).filter(e => e.id !== eid);
+      gSave(d);
       renderGrades();
-    };
-  });
-}
+    }
 
+    function renderGrades() {
+      const app = document.getElementById("app");
+      if (!app) return;
+      const d = gData();
+      const avgs = (d.subjects || []).map(gAvg).filter(x => x != null);
+      const overall = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
+
+      const cards = (d.subjects || []).map(s => {
+        const a = gAvg(s);
+        const exSorted = [...(s.exams || [])].sort((x, y) => String(y.date || "").localeCompare(String(x.date || "")));
+        const rows = exSorted.map(e => `
+          <div class="flex items-center justify-between gap-2 py-1.5 border-t border-slate-800 text-sm">
+            <div class="min-w-0">
+              <div class="truncate">${gEsc(e.title)}</div>
+              <div class="text-xs text-slate-400">${gDate(e.date)} · Gew. ${Number(e.weight || 1)}${typeof e.avg === "number" ? " · Klasse " + e.avg.toFixed(2) : ""}</div>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="font-semibold tabular-nums ${gColor(e.grade)}">${e.grade != null ? e.grade.toFixed(2) : "offen"}</span>
+              <button type="button" onclick="gDelExam('${gEsc(s.id)}','${gEsc(e.id)}')" class="text-xs text-slate-400 hover:text-rose-400">×</button>
+            </div>
+          </div>
+        `).join("");
+
+        return `
+          <details ${gradeOpen[s.id] ? "open" : ""} ontoggle="gradeOpen['${gEsc(s.id)}']=this.open;if(this.open)gradeChart('${gEsc(s.id)}')" class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+            <summary class="cursor-pointer list-none flex items-center justify-between gap-2">
+              <div>
+                <div class="font-semibold text-base">${gEsc(s.name)}</div>
+                <div class="text-xs text-slate-400">${(s.exams || []).length} Prüfungen</div>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="text-lg font-bold tabular-nums ${gColor(a)}">${gFmt(a)}</span>
+                <button type="button" onclick="event.preventDefault();event.stopPropagation();gDelSubj('${gEsc(s.id)}')" class="text-xs text-slate-400 hover:text-rose-400">×</button>
+              </div>
+            </summary>
+            <div class="mt-3">
+              ${gradeStats(s)}
+              ${rows || `<p class="text-xs text-slate-500 py-2">Noch keine Prüfungen.</p>`}
+              <div class="grid grid-cols-12 gap-1.5 pt-3 mt-2 border-t border-slate-800 text-xs">
+                <input id="g-ex-t-${gEsc(s.id)}" placeholder="Titel" class="col-span-4 rounded bg-slate-950 border border-slate-700 px-2 py-1 text-slate-100" />
+                <input id="g-ex-g-${gEsc(s.id)}" placeholder="Note" inputmode="decimal" class="col-span-2 rounded bg-slate-950 border border-slate-700 px-1.5 py-1 text-slate-100" />
+                <input id="g-ex-a-${gEsc(s.id)}" placeholder="Kl.-Ø" inputmode="decimal" class="col-span-2 rounded bg-slate-950 border border-slate-700 px-1.5 py-1 text-slate-100" />
+                <input id="g-ex-w-${gEsc(s.id)}" value="1" inputmode="decimal" class="col-span-2 rounded bg-slate-950 border border-slate-700 px-1.5 py-1 text-slate-100" />
+                <button type="button" onclick="gAddExam('${gEsc(s.id)}')" class="col-span-2 rounded bg-teal-700 hover:bg-teal-600 text-white font-medium">+</button>
+                <input id="g-ex-d-${gEsc(s.id)}" type="date" value="${gToday()}" class="col-span-12 rounded bg-slate-950 border border-slate-700 px-2 py-1 text-slate-300 mt-1" />
+              </div>
+            </div>
+          </details>
+        `;
+      }).join("");
+
+      app.innerHTML = `
+        <div class="space-y-5 max-w-5xl">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-5">
+            <div>
+              <div class="text-xs text-slate-400">Gesamtschnitt</div>
+              <div class="text-2xl font-bold tabular-nums ${gColor(overall)}">${gFmt(overall)}</div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <input id="g-new-sub" placeholder="Neues Fach …" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-slate-100" />
+              <button type="button" onclick="gAddSubj()" class="px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-600 text-sm text-white font-medium">+ Fach</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${cards}</div>
+          ${gradeOverviewCard(d)}
+          ${gradeRankCard(d)}
+          ${gradeForecastCard(d)}
+        </div>
+      `;
+
+      gradeCharts(d);
+      gfRender();
+    }
+
+    function gradesStartCard() {
+      const d = gData();
+      const avgs = (d.subjects || []).map(gAvg).filter(x => x != null);
+      const overall = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
+      return `<div onclick="switchTab('grades')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-1.5 hover:border-teal-600/60">
+        <h2 class="text-sm font-medium text-teal-300">Noten</h2>
+        <p class="text-lg font-semibold tabular-nums ${gColor(overall)}">${overall != null ? "Ø " + gFmt(overall) : "Keine Noten"}</p>
+      </div>`;
+    }
+
+    function moodSet(v) {
+      const mood = readLocal("mood", {}) || {};
+      mood[gToday()] = v;
+      writeLocal("mood", mood);
+      if (typeof Store !== "undefined" && Store && typeof Store.set === "function") Store.set("mood", mood);
+      if (activeTab === "start") renderStart();
+    }
+
+    function moodStartCard() {
+      const mood = readLocal("mood", {}) || {};
+      const cur = mood[gToday()] || null;
+      const opts = [
+        { k: "super", lbl: "😄 Super" },
+        { k: "ok", lbl: "🙂 Gut" },
+        { k: "mittel", lbl: "😐 Mittel" },
+        { k: "muede", lbl: "😴 Müde" }
+      ];
+      return `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 flex flex-wrap items-center justify-between gap-3">
+        <div><div class="text-sm font-medium text-teal-300">Tages-Check-in</div><div class="text-xs text-slate-400">Wie fühlst du dich heute?</div></div>
+        <div class="flex flex-wrap gap-2">${opts.map(o => `<button type="button" onclick="moodSet('${o.k}')" class="px-3 py-1.5 rounded-lg border text-sm ${cur === o.k ? "bg-teal-700 border-teal-600 text-white" : "border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800"}">${o.lbl}</button>`).join("")}</div>
+      </div>`;
+    }
 
     function renderStart() {
       const app = document.getElementById("app");
