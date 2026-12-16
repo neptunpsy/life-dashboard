@@ -2344,123 +2344,6 @@
       return w > 0 ? s / w : null;
     }
 
-    function renderGrades(app) {
-      const st = loadGrades();
-      const subs = (st.subjects || []).map(s => ({ ...s, avg: wAvg(s.grades, g => g.val, g => g.w) }));
-      const overall = wAvg(subs.filter(s => s.avg != null), s => s.avg, s => s.weight);
-      const target = Number(st.target) || 5.0;
-
-      app.innerHTML = `
-        <div class="space-y-6">
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div class="fd-card">
-              <div class="fd-lbl">Gesamtschnitt</div>
-              <div class="fd-val text-teal-300">${overall != null ? overall.toFixed(2).replace(".", ",") : "–"}</div>
-            </div>
-            <div class="fd-card">
-              <div class="fd-lbl">Fächer</div>
-              <div class="fd-val">${subs.length}</div>
-            </div>
-            <div class="fd-card">
-              <div class="fd-lbl">Zielnote</div>
-              <div class="flex items-center gap-2 mt-1">
-                <input id="gr-target" type="number" step="0.1" min="1" max="6" value="${target}" class="fd-inp !mt-0 w-24" />
-                <button id="gr-save-target" class="fd-btn-p">OK</button>
-              </div>
-              <p class="text-xs text-slate-400 mt-1">${overall != null ? (overall >= target ? "Ziel erreicht" : "Fehlend: " + (target - overall).toFixed(2).replace(".", ",")) : "–"}</p>
-            </div>
-          </div>
-
-          <div class="fd-card space-y-3">
-            <h2 class="text-base font-semibold">Fach hinzufügen</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input id="gr-s-name" type="text" placeholder="Fachname" class="fd-inp !mt-0" />
-              <input id="gr-s-w" type="number" step="0.5" min="0.5" value="1" placeholder="Gewicht" class="fd-inp !mt-0" />
-              <button id="gr-s-add" class="fd-btn-p">+ Fach</button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${subs.map(s => `
-              <div class="fd-card space-y-3">
-                <div class="flex items-center justify-between gap-2 border-b border-slate-700 pb-2">
-                  <div>
-                    <h3 class="font-semibold">${s.name}</h3>
-                    <span class="text-xs text-slate-400">Gew. ${s.weight} · Schnitt: <strong class="text-teal-300">${s.avg != null ? s.avg.toFixed(2).replace(".", ",") : "–"}</strong></span>
-                  </div>
-                  <button data-del-s="${s.id}" class="fd-btn !py-1 !text-xs !text-rose-400">Löschen</button>
-                </div>
-                <div class="space-y-1.5">
-                  ${(s.grades || []).map(g => `
-                    <div class="flex items-center justify-between text-sm bg-slate-900/70 px-3 py-1.5 rounded-lg">
-                      <span>${g.label || "Note"} <span class="text-xs text-slate-400">(${g.w || 1}x)</span></span>
-                      <div class="flex items-center gap-3">
-                        <span class="font-semibold tabular-nums">${Number(g.val).toFixed(1).replace(".", ",")}</span>
-                        <button data-del-g="${s.id}:${g.id}" class="text-xs text-slate-400 hover:text-rose-400">×</button>
-                      </div>
-                    </div>
-                  `).join("") || `<p class="text-xs text-slate-500">Noch keine Noten.</p>`}
-                </div>
-                <div class="grid grid-cols-3 gap-2 pt-1">
-                  <input data-gl="${s.id}" type="text" placeholder="Bezeichnung" class="fd-inp !mt-0 text-sm" />
-                  <input data-gv="${s.id}" type="number" step="0.1" min="1" max="6" placeholder="Note" class="fd-inp !mt-0 text-sm" />
-                  <button data-add-g="${s.id}" class="fd-btn !text-xs">+ Note</button>
-                </div>
-              </div>
-            `).join("")}
-          </div>
-        </div>
-      `;
-
-      document.getElementById("gr-save-target").onclick = async () => {
-        st.target = Number(document.getElementById("gr-target").value) || 5.0;
-        await Store.set("grades", st);
-        renderGrades(app);
-      };
-
-      document.getElementById("gr-s-add").onclick = async () => {
-        const name = (document.getElementById("gr-s-name").value || "").trim();
-        const weight = Number(document.getElementById("gr-s-w").value) || 1;
-        if (!name) return;
-        st.subjects.push({ id: "s-" + Date.now().toString(36), name, weight, grades: [] });
-        await Store.set("grades", st);
-        renderGrades(app);
-      };
-
-      app.querySelectorAll("[data-del-s]").forEach(btn => {
-        btn.onclick = async () => {
-          st.subjects = st.subjects.filter(s => s.id !== btn.dataset.delS);
-          await Store.set("grades", st);
-          renderGrades(app);
-        };
-      });
-
-      app.querySelectorAll("[data-add-g]").forEach(btn => {
-        btn.onclick = async () => {
-          const sid = btn.dataset.addG;
-          const label = (app.querySelector(`[data-gl="${sid}"]`).value || "").trim() || "Prüfung";
-          const val = Number((app.querySelector(`[data-gv="${sid}"]`).value || "").replace(",", "."));
-          if (Number.isNaN(val) || val < 1 || val > 6) return;
-          const subj = st.subjects.find(s => s.id === sid);
-          if (!subj) return;
-          subj.grades.push({ id: "g-" + Date.now().toString(36), label, val, w: 1 });
-          await Store.set("grades", st);
-          renderGrades(app);
-        };
-      });
-
-      app.querySelectorAll("[data-del-g]").forEach(btn => {
-        btn.onclick = async () => {
-          const [sid, gid] = btn.dataset.delG.split(":");
-          const subj = st.subjects.find(s => s.id === sid);
-          if (!subj) return;
-          subj.grades = (subj.grades || []).filter(g => g.id !== gid);
-          await Store.set("grades", st);
-          renderGrades(app);
-        };
-      });
-    }
-
     function renderInsights(app) {
       const bRaw = readBodyLocal();
       const days = bRaw && Array.isArray(bRaw.taeglich) ? bRaw.taeglich : [];
@@ -2513,10 +2396,7 @@
         return;
       }
       syncVisibility();
-      if (activeTab === "grades") {
-        renderGrades(app);
-        return;
-      }
+      
       if (activeTab === "insights") {
         renderInsights(app);
         return;
