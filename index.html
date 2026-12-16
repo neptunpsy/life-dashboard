@@ -107,6 +107,7 @@
 <!-- GARMIN_UI_V2_END -->
 
 
+
   <nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 border-t border-slate-800 grid grid-cols-7 text-[11px] z-20"></nav>
 
   <script>
@@ -1810,6 +1811,8 @@
 
 
 
+
+
 <!-- GARMIN_UI_V2_SCRIPT_START -->
 <style>
   .g2-wrap.hidden {
@@ -2013,15 +2016,9 @@
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
   }
-  .g2-sq-num.load {
-    color: #38bdf8;
-  }
-  .g2-sq-num.sleep-ok {
-    color: #2dd4bf;
-  }
-  .g2-sq-num.sleep-low {
-    color: #fbbf24;
-  }
+  .g2-sq-num.load { color: #38bdf8; }
+  .g2-sq-num.sleep-ok { color: #2dd4bf; }
+  .g2-sq-num.sleep-low { color: #fbbf24; }
   .g2-sq-sub {
     font-size: 0.67rem;
     color: #64748b;
@@ -2076,15 +2073,36 @@
     border-top: 1px dashed rgba(148, 163, 184, 0.25);
     font-size: 0.77rem;
     color: #cbd5e1;
-    line-height: 1.45;
+    line-height: 1.5;
   }
   .g2-act.is-open .g2-act-more {
     display: block;
   }
+  .g2-act-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .g2-act-stat {
+    padding: 5px 7px;
+    border-radius: 6px;
+    background: rgba(15, 29, 53, 0.75);
+    font-size: 0.73rem;
+  }
+  .g2-act-stat span {
+    color: #94a3b8;
+    display: block;
+    font-size: 0.68rem;
+  }
+  .g2-act-stat strong {
+    color: #f8fafc;
+    font-weight: 600;
+  }
 </style>
 <script>
   (function () {
-    let rangeSpec = 90; // Zahl (Tage) oder "all"
+    let rangeSpec = 90;
     let cachedBody = null;
     const openActIds = new Set();
 
@@ -2205,72 +2223,106 @@
       return days.slice(-n);
     }
 
+    // Gleitender Durchschnitt (Rolling Window), damit lange Zeiträume ruhige Kurven statt Zacken zeigen
+    function smoothSeries(pts, key, winSize) {
+      if (!winSize || winSize <= 1) {
+        return pts.map((p) => (typeof p[key] === "number" && !Number.isNaN(p[key])) ? Number(p[key]) : null);
+      }
+      const half = Math.floor(winSize / 2);
+      return pts.map((p, idx) => {
+        const cur = (typeof p[key] === "number" && !Number.isNaN(p[key])) ? Number(p[key]) : null;
+        const start = Math.max(0, idx - half);
+        const end = Math.min(pts.length, idx + half + 1);
+        const bucket = [];
+        for (let i = start; i < end; i++) {
+          const v = pts[i][key];
+          if (typeof v === "number" && !Number.isNaN(v)) bucket.push(Number(v));
+        }
+        if (!bucket.length) return cur;
+        const m = bucket.reduce((a, b) => a + b, 0) / bucket.length;
+        return cur != null ? (m * 0.75 + cur * 0.25) : m;
+      });
+    }
+
     function renderHrvAndRhrDualSvg(sliceDays, baseHrv) {
-      const pts = sliceDays
-        .filter((d) => (typeof d.hrv === "number" && !Number.isNaN(d.hrv)) || (typeof d.ruhepuls === "number" && !Number.isNaN(d.ruhepuls)))
-        .slice(-45);
+      const pts = sliceDays.filter(
+        (d) => (typeof d.hrv === "number" && !Number.isNaN(d.hrv)) || (typeof d.ruhepuls === "number" && !Number.isNaN(d.ruhepuls))
+      );
       if (!pts.length) {
         return "<div class='g2-meta'>Keine HRV- oder Ruhepuls-Werte im Zeitraum.</div>";
       }
 
-      const w = 460;
-      const h = 195;
-      const padL = 34;
-      const padR = 36;
+      // Glättungsfenster wächst mit dem Zeitraum für ruhigere Kurven
+      const smoothWin = pts.length > 180 ? 11 : pts.length > 75 ? 7 : pts.length > 25 ? 5 : 2;
+      const smoothHrv = smoothSeries(pts, "hrv", smoothWin);
+      const smoothHr = smoothSeries(pts, "ruhepuls", smoothWin);
+
+      const w = 470;
+      const h = 205;
+      const padL = 36;
+      const padR = 38;
       const padT = 14;
-      const padB = 26;
+      const padB = 28;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
 
-      const rhrVals = pts.map((p) => Number(p.ruhepuls)).filter((v) => !Number.isNaN(v) && v > 0);
-      const hrvVals = pts.map((p) => Number(p.hrv)).filter((v) => !Number.isNaN(v) && v > 0);
+      const rhrVals = smoothHr.filter((v) => typeof v === "number" && !Number.isNaN(v) && v > 0);
+      const hrvVals = smoothHrv.filter((v) => typeof v === "number" && !Number.isNaN(v) && v > 0);
 
-      const minHr = rhrVals.length ? Math.max(35, Math.floor((Math.min(...rhrVals) - 4) / 5) * 5) : 45;
-      const maxHr = rhrVals.length ? Math.ceil((Math.max(...rhrVals) + 4) / 5) * 5 : 85;
-      const spanHr = Math.max(5, maxHr - minHr);
+      // Etwas grössere Einheiten / Puffer auf Y-Achsen für ruhige Darstellung
+      const minHr = rhrVals.length ? Math.max(35, Math.floor((Math.min(...rhrVals) - 5) / 5) * 5) : 45;
+      const maxHr = rhrVals.length ? Math.ceil((Math.max(...rhrVals) + 5) / 5) * 5 : 85;
+      const spanHr = Math.max(10, maxHr - minHr);
 
       const baseVal = typeof baseHrv === "number" ? baseHrv : (hrvVals.length ? avg(hrvVals) : null);
-      const bandLow = baseVal != null ? baseVal * 0.88 : (hrvVals.length ? Math.min(...hrvVals) : 30);
-      const bandHigh = baseVal != null ? baseVal * 1.12 : (hrvVals.length ? Math.max(...hrvVals) : 90);
-      const minHrv = hrvVals.length ? Math.max(0, Math.floor((Math.min(...hrvVals, bandLow) - 5) / 10) * 10) : 20;
-      const maxHrv = hrvVals.length ? Math.ceil((Math.max(...hrvVals, bandHigh) + 5) / 10) * 10 : 100;
+      const bandLow = baseVal != null ? baseVal * 0.9 : (hrvVals.length ? Math.min(...hrvVals) : 30);
+      const bandHigh = baseVal != null ? baseVal * 1.1 : (hrvVals.length ? Math.max(...hrvVals) : 90);
+      const minHrv = hrvVals.length ? Math.max(0, Math.floor((Math.min(...hrvVals, bandLow) - 6) / 10) * 10) : 20;
+      const maxHrv = hrvVals.length ? Math.ceil((Math.max(...hrvVals, bandHigh) + 6) / 10) * 10 : 100;
       const spanHrv = Math.max(10, maxHrv - minHrv);
 
       const xOf = (idx) => pts.length === 1 ? padL + plotW / 2 : padL + (idx / (pts.length - 1)) * plotW;
       const yHr = (v) => padT + plotH - ((v - minHr) / spanHr) * plotH;
       const yHrv = (v) => padT + plotH - ((v - minHrv) / spanHrv) * plotH;
 
-      const hrTicks = [minHr, minHr + spanHr * 0.5, maxHr].map((v) => Math.round(v));
-      const hrvTicks = [minHrv, minHrv + spanHrv * 0.5, maxHrv].map((v) => Math.round(v));
+      const hrStepUnit = spanHr > 25 ? 10 : 5;
+      const hrTicks = [];
+      for (let v = minHr; v <= maxHr + 0.01; v += hrStepUnit) hrTicks.push(Math.round(v));
+
+      const hrvStepUnit = spanHrv > 40 ? 20 : 10;
+      const hrvTicks = [];
+      for (let v = minHrv; v <= maxHrv + 0.01; v += hrvStepUnit) hrvTicks.push(Math.round(v));
 
       const gridLines = hrTicks.map((tv) => {
         const yy = yHr(tv).toFixed(1);
         return `
-          <line x1="${padL}" y1="${yy}" x2="${w - padR}" y2="${yy}" stroke="rgba(148, 163, 184, 0.14)" stroke-width="1" />
-          <text x="${padL - 5}" y="${(Number(yy) + 3).toFixed(1)}" fill="#f59e0b" font-size="9.5" text-anchor="end">${tv}</text>
+          <line x1="${padL}" y1="${yy}" x2="${w - padR}" y2="${yy}" stroke="rgba(148, 163, 184, 0.12)" stroke-width="1" />
+          <text x="${padL - 5}" y="${(Number(yy) + 3).toFixed(1)}" fill="#f59e0b" font-size="9" text-anchor="end">${tv}</text>
         `;
       }).join("");
 
       const rightLabels = hrvTicks.map((tv) => {
         const yy = yHrv(tv).toFixed(1);
-        return `<text x="${w - padR + 5}" y="${(Number(yy) + 3).toFixed(1)}" fill="#818cf8" font-size="9.5" text-anchor="start">${tv}</text>`;
+        return `<text x="${w - padR + 5}" y="${(Number(yy) + 3).toFixed(1)}" fill="#818cf8" font-size="9" text-anchor="start">${tv}</text>`;
       }).join("");
 
       const bandTop = yHrv(bandHigh);
       const bandBot = yHrv(bandLow);
       const bandH = Math.max(4, bandBot - bandTop);
 
-      const hrvLinePts = pts
-        .map((p, i) => (typeof p.hrv === "number" && !Number.isNaN(p.hrv)) ? `${xOf(i).toFixed(1)},${yHrv(Number(p.hrv)).toFixed(1)}` : null)
+      const hrvLinePts = smoothHrv
+        .map((v, i) => (typeof v === "number" && !Number.isNaN(v)) ? `${xOf(i).toFixed(1)},${yHrv(v).toFixed(1)}` : null)
         .filter(Boolean)
         .join(" ");
 
-      const hrLinePts = pts
-        .map((p, i) => (typeof p.ruhepuls === "number" && !Number.isNaN(p.ruhepuls)) ? `${xOf(i).toFixed(1)},${yHr(Number(p.ruhepuls)).toFixed(1)}` : null)
+      const hrLinePts = smoothHr
+        .map((v, i) => (typeof v === "number" && !Number.isNaN(v)) ? `${xOf(i).toFixed(1)},${yHr(v).toFixed(1)}` : null)
         .filter(Boolean)
         .join(" ");
 
-      const step = Math.max(1, Math.floor(pts.length / 6));
+      // Kleinere Abstände / mehrere Tagesmarkierungen auf der X-Achse
+      const targetTicks = Math.min(pts.length, 10);
+      const step = Math.max(1, Math.floor((pts.length - 1) / Math.max(1, targetTicks - 1)));
       const xTicks = [];
       for (let i = 0; i < pts.length; i += step) xTicks.push(i);
       if (xTicks[xTicks.length - 1] !== pts.length - 1) xTicks.push(pts.length - 1);
@@ -2280,11 +2332,11 @@
         const lbl = String(pts[idx].datum || "").slice(5).split("-").reverse().join(".");
         return `
           <line x1="${xx}" y1="${padT + plotH}" x2="${xx}" y2="${padT + plotH + 4}" stroke="rgba(148, 163, 184, 0.45)" stroke-width="1" />
-          <text x="${xx}" y="${h - 5}" fill="#94a3b8" font-size="9.5" text-anchor="middle">${lbl}</text>
+          <text x="${xx}" y="${h - 5}" fill="#94a3b8" font-size="8.5" text-anchor="middle">${lbl}</text>
         `;
       }).join("");
 
-      const last = pts[pts.length - 1];
+      const lastRaw = pts[pts.length - 1];
 
       return `
         <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="HRV und Ruhepuls Verlauf">
@@ -2294,14 +2346,57 @@
           ${rightLabels}
           <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="rgba(148, 163, 184, 0.3)" stroke-width="1" />
           ${xAxisHtml}
-          ${hrLinePts ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2" stroke-linejoin="round" points="${hrLinePts}" />` : ""}
-          ${hrvLinePts ? `<polyline fill="none" stroke="#818cf8" stroke-width="2.2" stroke-linejoin="round" points="${hrvLinePts}" />` : ""}
+          ${hrLinePts ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${hrLinePts}" />` : ""}
+          ${hrvLinePts ? `<polyline fill="none" stroke="#818cf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${hrvLinePts}" />` : ""}
         </svg>
         <div class="g2-band-legend">
-          <span><strong style="color:#818cf8">— HRV (rechts, ms)</strong> · Band = Baseline</span>
+          <span><strong style="color:#818cf8">— HRV (rechts, ms)</strong> · Glättung ${smoothWin}d</span>
           <span><strong style="color:#f59e0b">— Ruhepuls (links, bpm)</strong></span>
-          <span>Aktuell: ${last.hrv ?? "-"} ms / ${last.ruhepuls ?? "-"} bpm</span>
+          <span>Aktuell: ${lastRaw.hrv ?? "-"} ms / ${lastRaw.ruhepuls ?? "-"} bpm</span>
         </div>
+      `;
+    }
+
+    function formatActivityDetails(a, ld) {
+      const zText = Array.isArray(a.zonen) && a.zonen.length ? a.zonen.join(" / ") : "-";
+      const distKm = typeof a.distanz_m === "number" ? `${(a.distanz_m / 1000).toFixed(2)} km` : "-";
+      let paceText = "-";
+      if (typeof a.distanz_m === "number" && a.distanz_m > 0 && typeof a.dauer_min === "number" && a.dauer_min > 0) {
+        const s = String(a.sport || "").toLowerCase();
+        if (s.includes("run") || s.includes("lauf")) {
+          const secPerKm = (a.dauer_min * 60) / (a.distanz_m / 1000);
+          const mins = Math.floor(secPerKm / 60);
+          const secs = Math.round(secPerKm % 60);
+          paceText = `${mins}:${String(secs).padStart(2, "0")} /km`;
+        } else {
+          const kmh = (a.distanz_m / 1000) / (a.dauer_min / 60);
+          paceText = `${fmtDe(kmh, 1)} km/h`;
+        }
+      }
+
+      const stats = [
+        { k: "Sportart", v: a.sport || "-" },
+        { k: "Dauer", v: a.dauer_min != null ? `${a.dauer_min} min` : "-" },
+        { k: "Distanz", v: distKm },
+        { k: "Tempo / Pace", v: paceText },
+        { k: "Ø Herzfrequenz", v: a.avg_hr != null ? `${a.avg_hr} bpm` : "-" },
+        { k: "Max. Herzfrequenz", v: a.max_hr != null ? `${a.max_hr} bpm` : (a.hr_max != null ? `${a.hr_max} bpm` : "-") },
+        { k: "Ø Leistung (Power)", v: a.avg_power != null ? `${a.avg_power} W` : "-" },
+        { k: "Normalized Power", v: a.np != null ? `${a.np} W` : "-" },
+        { k: "Max. Leistung", v: a.max_power != null ? `${a.max_power} W` : "-" },
+        { k: "Training Load", v: `${ld}` },
+        { k: "Kalorien", v: a.kalorien != null ? `${a.kalorien} kcal` : (a.calories != null ? `${a.calories} kcal` : "-") },
+        { k: "Höhenmeter", v: a.hoehenmeter_m != null ? `${a.hoehenmeter_m} m` : (a.ascent_m != null ? `${a.ascent_m} m` : "-") }
+      ];
+
+      const gridHtml = stats
+        .filter((item) => item.v !== "-")
+        .map((item) => `<div class="g2-act-stat"><span>${item.k}</span><strong>${item.v}</strong></div>`)
+        .join("");
+
+      return `
+        <div class="g2-act-grid">${gridHtml}</div>
+        <div style="margin-top:6px;"><strong>Herzfrequenz-Zonen (Z1–Z5):</strong> ${zText}</div>
       `;
     }
 
@@ -2448,7 +2543,6 @@
         }
       }
 
-      // Belastung als Squares pro Woche
       const weekMap = new Map();
       for (const d of sliceDays) {
         const dtStr = String(d.datum || "").slice(0, 10);
@@ -2473,7 +2567,6 @@
           : "<div class='g2-meta'>Keine Belastungsdaten im Zeitraum.</div>";
       }
 
-      // Schlaf als Squares pro Nacht
       const avgSleepSlice = avg(sliceDays.map((d) => d.schlaf_h));
       const scoreSlice = sleepScore(avgSleepSlice);
       if (sleepHeadEl) {
@@ -2500,7 +2593,6 @@
           : "<div class='g2-meta'>Keine Schlafdaten im Zeitraum.</div>";
       }
 
-      // HRV & Ruhepuls Diagramm
       const avgHrvSlice = avg(sliceDays.map((d) => d.hrv));
       const avgRhrSlice = avg(sliceDays.map((d) => d.ruhepuls));
       if (hrvRhrHeadEl) {
@@ -2510,7 +2602,6 @@
         hrvBandEl.innerHTML = renderHrvAndRhrDualSvg(sliceDays, bHrv);
       }
 
-      // Aktivitäten (bleiben beim Klicken offen)
       const minDate = sliceDays.length ? String(sliceDays[0].datum || "") : "";
       const filteredActs = actsAll
         .filter((a) => !minDate || String(a.datum || "") >= minDate)
@@ -2525,7 +2616,6 @@
         } else {
           actListEl.innerHTML = filteredActs.slice(0, 15).map((a, idx) => {
             const ld = estimatedLoad(a);
-            const zText = Array.isArray(a.zonen) ? a.zonen.join(" / ") : "-";
             const dist = typeof a.distanz_m === "number" ? `${(a.distanz_m / 1000).toFixed(1)} km · ` : "";
             const actKey = String(a.id || `${a.datum || ""}_${a.name || ""}_${idx}`);
             const isOpen = openActIds.has(actKey);
@@ -2535,11 +2625,8 @@
                   <span>${sportIcon(a.sport)} ${a.name || "Aktivität"}</span>
                   <span>${a.dauer_min != null ? a.dauer_min + "'" : ""} · Load ${ld}</span>
                 </div>
-                <div class="g2-act-sub">${a.datum || ""} · ${dist}${a.avg_hr ? "Ø " + a.avg_hr + " bpm · " : ""}Tippen: Zonen, HR, Power</div>
-                <div class="g2-act-more">
-                  Zonen (Z1–Z5): ${zText}<br>
-                  HR: Ø ${a.avg_hr ?? "-"} bpm · Power: Ø ${a.avg_power ?? "-"} W (NP: ${a.np ?? "-"} W) · Load: ${ld}
-                </div>
+                <div class="g2-act-sub">${a.datum || ""} · ${dist}${a.avg_hr ? "Ø " + a.avg_hr + " bpm" : ""}</div>
+                <div class="g2-act-more">${formatActivityDetails(a, ld)}</div>
               </div>
             `;
           }).join("");
