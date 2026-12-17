@@ -2067,12 +2067,163 @@
       </div>`;
     }
 
+    // WETTER_START
+    // ---------- Wetter (Open-Meteo) ----------
+    const WX_ORTE = {
+      wauwil: { name: "Wauwil", lat: 47.185, lon: 8.018 },
+      sursee: { name: "Sursee", lat: 47.171, lon: 8.111 }
+    };
+    const WX_MAX_ALTER = 30 * 60 * 1000;   // Daten hoechstens 30 Minuten alt
+    let wxLoc = null, wxData = null, wxAt = 0, wxLoading = false, wxError = "", wxErrAt = 0, wxDay = 0, wxGeoMsg = "";
+
+    function wxLocId(L) { return L.key === "geo" ? "geo:" + L.lat.toFixed(2) + "," + L.lon.toFixed(2) : L.key; }
+    function wxLocLoad() {
+      if (wxLoc) return wxLoc;
+      let v = null;
+      try { v = JSON.parse(localStorage.getItem("lifeosx_wx_loc") || "null"); } catch (e) {}
+      if (v && v.key === "geo" && Number.isFinite(v.lat) && Number.isFinite(v.lon)) wxLoc = { key: "geo", name: "Mein Standort", lat: v.lat, lon: v.lon };
+      else { const k = v && WX_ORTE[v.key] ? v.key : "wauwil"; wxLoc = Object.assign({ key: k }, WX_ORTE[k]); }
+      return wxLoc;
+    }
+    function wxLocSave() {
+      try { localStorage.setItem("lifeosx_wx_loc", JSON.stringify(wxLoc.key === "geo" ? { key: "geo", lat: wxLoc.lat, lon: wxLoc.lon } : { key: wxLoc.key })); } catch (e) {}
+    }
+    function wxCacheLoad() {
+      if (wxData) return;
+      try {
+        const c = JSON.parse(localStorage.getItem("lifeosx_wx_cache") || "null");
+        if (c && c.loc === wxLocId(wxLocLoad()) && c.data && c.data.hourly && Array.isArray(c.data.hourly.time)) { wxData = c.data; wxAt = c.at || 0; }
+      } catch (e) {}
+    }
+    async function wxFetch(force) {
+      const L = wxLocLoad();
+      if (wxLoading) return;
+      if (!force && wxData && Date.now() - wxAt < WX_MAX_ALTER) return;
+      if (!force && wxError && Date.now() - wxErrAt < 60000) return;   // nach einem Fehler 1 Minute Pause, keine Dauerschleife
+      wxLoading = true; wxError = "";
+      try {
+        const url = "https://api.open-meteo.com/v1/forecast?latitude=" + L.lat + "&longitude=" + L.lon +
+          "&hourly=temperature_2m,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,weather_code&timezone=auto&forecast_days=7";
+        const r = await fetch(url);
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const d = await r.json();
+        if (!d || !d.hourly || !Array.isArray(d.hourly.time)) throw new Error("Unerwartete Antwort");
+        wxData = d; wxAt = Date.now();
+        try { localStorage.setItem("lifeosx_wx_cache", JSON.stringify({ loc: wxLocId(L), at: wxAt, data: d })); } catch (e) {}
+      } catch (e) { wxError = "Aktualisierung fehlgeschlagen"; wxErrAt = Date.now(); }
+      wxLoading = false;
+      if (activeTab === "start") renderStart();
+    }
+
+    function wxIcon(c) {
+      if (c == null) return "·";
+      if (c === 0) return "☀️"; if (c === 1) return "🌤️"; if (c === 2) return "⛅"; if (c === 3) return "☁️";
+      if (c === 45 || c === 48) return "🌫️";
+      if (c >= 51 && c <= 57) return "🌦️";
+      if (c >= 61 && c <= 67) return "🌧️";
+      if (c >= 71 && c <= 77) return "🌨️";
+      if (c >= 80 && c <= 82) return "🌦️";
+      if (c === 85 || c === 86) return "🌨️";
+      if (c >= 95) return "⛈️";
+      return "☁️";
+    }
+    function wxDays() {
+      const out = [];
+      for (const t of wxData.hourly.time) { const d = t.slice(0, 10); if (!out.length || out[out.length - 1] !== d) out.push(d); }
+      return out.slice(0, 7);
+    }
+    function wxAgg(idx) {
+      const h = wxData.hourly;
+      const pick = k => idx.map(i => (h[k] ? h[k][i] : null)).filter(v => typeof v === "number" && Number.isFinite(v));
+      const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+      const T = pick("temperature_2m"), P = pick("precipitation_probability"), R = pick("precipitation"),
+        W = pick("wind_speed_10m"), G = pick("wind_gusts_10m"), C = pick("weather_code");
+      return {
+        t: avg(T), tmin: T.length ? Math.min(...T) : null, tmax: T.length ? Math.max(...T) : null,
+        p: P.length ? Math.max(...P) : null, r: R.length ? R.reduce((x, y) => x + y, 0) : null,
+        w: avg(W), g: G.length ? Math.max(...G) : null, code: C.length ? Math.max(...C) : null
+      };
+    }
+    function wxDayAgg(date) {
+      const idx = []; wxData.hourly.time.forEach((t, i) => { if (t.slice(0, 10) === date) idx.push(i); });
+      return wxAgg(idx);
+    }
+    function wxBlocks(date) {
+      const out = [];
+      for (let b = 0; b < 6; b++) {
+        const idx = [];
+        wxData.hourly.time.forEach((t, i) => { if (t.slice(0, 10) === date) { const hr = parseInt(t.slice(11, 13), 10); if (hr >= b * 4 && hr < b * 4 + 4) idx.push(i); } });
+        out.push(Object.assign({ von: b * 4, bis: b * 4 + 4 }, wxAgg(idx)));
+      }
+      return out;
+    }
+
+    function wxSetLoc(key) {
+      if (key === "geo") { wxGeo(); return; }
+      const o = WX_ORTE[key]; if (!o) return;
+      wxLoc = Object.assign({ key }, o); wxLocSave();
+      wxData = null; wxAt = 0; wxDay = 0; wxError = ""; wxGeoMsg = "";
+      renderStart(); wxFetch(true);
+    }
+    function wxGeo() {
+      if (typeof navigator === "undefined" || !navigator.geolocation) { wxGeoMsg = "Standortabfrage wird hier nicht unterstützt."; renderStart(); return; }
+      wxGeoMsg = "Standort wird abgefragt …"; renderStart();
+      navigator.geolocation.getCurrentPosition(pos => {
+        wxLoc = { key: "geo", name: "Mein Standort", lat: pos.coords.latitude, lon: pos.coords.longitude }; wxLocSave();
+        wxData = null; wxAt = 0; wxDay = 0; wxError = ""; wxGeoMsg = "";
+        renderStart(); wxFetch(true);
+      }, () => { wxGeoMsg = "Standort nicht freigegeben. Wähle Wauwil oder Sursee."; renderStart(); }, { timeout: 10000, maximumAge: 600000 });
+    }
+    function wxPickDay(i) { wxDay = i; renderStart(); }
+
+    function startWeatherCard() {
+      const L = wxLocLoad();
+      wxCacheLoad();
+      wxFetch(false);
+      const chip = (key, label, on) => `<button type="button" onclick="wxSetLoc('${key}')" class="px-2.5 py-1 rounded-lg text-xs ${on ? "bg-teal-600 text-white font-medium" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}">${label}</button>`;
+      const chips = `<div class="flex flex-wrap gap-1.5">${chip("wauwil", "Wauwil", L.key === "wauwil")}${chip("sursee", "Sursee", L.key === "sursee")}${chip("geo", "📍 Mein Standort", L.key === "geo")}</div>`;
+      const head = sub => `<div class="flex flex-wrap items-start justify-between gap-2"><div><h2 class="text-sm font-medium text-teal-300">Wetter ${calEsc(L.name)}</h2>${sub ? `<p class="text-xs text-slate-400">${sub}</p>` : ""}</div>${chips}</div>`;
+      const shell = inner => `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-3">${inner}${wxGeoMsg ? `<p class="text-xs text-amber-300">${calEsc(wxGeoMsg)}</p>` : ""}</div>`;
+      if (!wxData) {
+        return shell(head("") + (wxError ? `<p class="text-sm text-slate-400">Wetter nicht erreichbar. <button type="button" onclick="wxFetch(true)" class="underline">Nochmal versuchen</button></p>` : `<p class="text-sm text-slate-400">Wetter wird geladen …</p>`));
+      }
+      const days = wxDays();
+      const sel = Math.min(wxDay, days.length - 1), date = days[sel], todayK = calKey(new Date()), nowH = new Date().getHours();
+      const dayLabel = (d, i) => i === 0 ? "Heute" : i === 1 ? "Morgen" : new Date(d + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "numeric" });
+      const n = (v, dec = 0) => v == null ? "–" : stFmt(v, dec);
+      const blocks = wxBlocks(date).map(b => {
+        const past = date === todayK && b.bis <= nowH;
+        return `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-2.5 text-center ${past ? "opacity-40" : ""}">
+          <div class="text-[11px] text-slate-400">${String(b.von).padStart(2, "0")}–${String(b.bis).padStart(2, "0")}</div>
+          <div class="text-2xl leading-none my-1">${wxIcon(b.code)}</div>
+          <div class="text-base font-semibold tabular-nums">${b.t == null ? "–" : Math.round(b.t) + "°"}</div>
+          <div class="text-[11px] text-sky-300 tabular-nums">${b.p == null ? "–" : Math.round(b.p) + " %"} · ${n(b.r, 1)} mm</div>
+          <div class="text-[11px] text-slate-400 tabular-nums">Wind ${n(b.w)}, Böen ${n(b.g)}</div></div>`;
+      }).join("");
+      const rows = days.map((d, i) => {
+        const a = wxDayAgg(d);
+        return `<button type="button" onclick="wxPickDay(${i})" class="w-full grid grid-cols-[4.5rem_1.75rem_1fr_1fr_1fr] gap-2 items-center rounded-lg px-2 py-1.5 text-left text-sm ${i === sel ? "bg-slate-800" : "hover:bg-slate-800/60"}">
+          <span class="text-slate-300">${dayLabel(d, i)}</span><span class="text-lg leading-none">${wxIcon(a.code)}</span>
+          <span class="tabular-nums">${a.tmin == null ? "–" : Math.round(a.tmin) + "° / " + Math.round(a.tmax) + "°"}</span>
+          <span class="tabular-nums text-sky-300">${a.p == null ? "–" : Math.round(a.p) + " %"} · ${n(a.r, 1)} mm</span>
+          <span class="tabular-nums text-slate-400">Böen ${n(a.g)}</span></button>`;
+      }).join("");
+      const stand = wxAt ? new Date(wxAt).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" }) : "";
+      return shell(head("Stand " + stand + (wxError ? ", " + wxError : "") + ". Wind und Böen in km/h.") +
+        `<p class="text-sm font-medium text-slate-200">${dayLabel(date, sel)}</p>
+        <div class="grid grid-cols-3 md:grid-cols-6 gap-2">${blocks}</div>
+        <div class="space-y-0.5">${rows}</div>
+        <p class="text-[11px] text-slate-500">Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener" class="underline">Open-Meteo.com</a></p>`);
+    }
+    // WETTER_END
+
     function renderStart() {
       const app = document.getElementById("app");
       if (activeTab !== "start") return;
       app.innerHTML = `<div class="space-y-4">
         ${startGarminCard()}
         ${moodStartCard()}
+        ${startWeatherCard()}
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           ${calendarStartCard()}
           ${startGradesCard()}
