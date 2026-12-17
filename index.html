@@ -1962,27 +1962,126 @@
       </div>`;
     }
 
+    // STARTSEITE_START
+    // ---------- Startseite ----------
+    function stFmt(n, dec = 0) {
+      return (typeof n !== "number" || !Number.isFinite(n)) ? "–" : n.toLocaleString("de-CH", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+    function stDmy(d) { return d ? d.slice(8, 10) + "." + d.slice(5, 7) + "." : ""; }
+    function stScoreCls(v) { return v == null ? "text-slate-500" : v >= 67 ? "text-emerald-400" : v < 40 ? "text-amber-400" : "text-slate-100"; }
+
+    function startGarminCard() {
+      const s = typeof window.gaStartSummary === "function" ? window.gaStartSummary() : null;
+      if (!s) return placeholderCard("Garmin", "Noch keine Garmin-Daten. Unter Mehr → Cloud → „Cloud -> Lokal holen“ tippen oder den Garmin-Sync starten.", "body");
+      const W = { green: ["Grün", "bg-emerald-400"], yellow: ["Gelb", "bg-amber-400"], red: ["Rot", "bg-rose-500"], none: ["n/a", "bg-slate-600"] }[s.warn.level];
+      const t = s.t, today = calKey(new Date());
+      const label = t.datum === today ? "Heute" : "Stand " + new Date(t.datum + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "numeric" });
+      const big = (name, val, sub, cls) => `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+        <div class="text-xs text-slate-400">${name}</div>
+        <div class="text-3xl font-semibold tabular-nums mt-0.5 ${cls || "text-slate-100"}">${val == null ? "n/a" : val}</div>
+        <div class="text-[11px] text-slate-400 leading-snug">${sub || ""}</div></div>`;
+      const small = (name, val, unit, sub) => `<div><div class="text-xs text-slate-400">${name}</div>
+        <div class="text-lg font-semibold tabular-nums">${val}<span class="text-xs font-normal text-slate-400">${val === "–" ? "" : unit}</span></div>
+        ${sub ? `<div class="text-[11px] text-slate-400">${sub}</div>` : ""}</div>`;
+      const rd = s.rd, dz = s.dz;
+      const trig = s.warn.trig.length ? `<p class="text-xs ${s.warn.level === "red" ? "text-rose-300" : "text-amber-300"}">${calEsc(s.warn.trig[0].txt)}${s.warn.trig.length > 1 ? " (+" + (s.warn.trig.length - 1) + " weitere)" : ""}</p>` : "";
+      return `<div onclick="switchTab('body')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-4 hover:border-teal-600/60">
+        <div class="flex items-start justify-between gap-3">
+          <div><h2 class="text-sm font-medium text-teal-300">Garmin</h2><p class="text-xs text-slate-400">${label}</p></div>
+          <div class="flex items-center gap-2 shrink-0"><span class="w-3.5 h-3.5 rounded-full ${W[1]}"></span><span class="text-sm">Warnsignal ${W[0]}</span></div>
+        </div>${trig}
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          ${big("Bereitschaft", rd ? rd.score : null, rd ? rd.text + (rd.capped ? " (begrenzt)" : "") : "Zu wenig Daten", stScoreCls(rd ? rd.score : null))}
+          ${big("Erholung", s.rec ? s.rec.score : null, "im Vergleich zu deinem Normalwert", stScoreCls(s.rec ? s.rec.score : null))}
+          ${big("Belastung", s.ls.score, "Letzte 7 Tage: Load " + stFmt(s.ls.sum7) + ", 50 = normale Woche")}
+          ${big("Disziplin", dz ? dz.score : null, dz && dz.streak != null ? dz.streak + " Wochen in Folge Ziel erreicht" : "letzte Wochen")}
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          ${small("Schlaf", t.schlaf_h != null ? stFmt(t.schlaf_h, 1) : "–", " h", t.schlaf_score != null ? "Garmin-Score " + t.schlaf_score : "")}
+          ${small("HRV", t.hrv != null ? stFmt(t.hrv) : "–", " ms", "")}
+          ${small("Ruhepuls", t.ruhepuls != null ? stFmt(t.ruhepuls) : "–", " bpm", "")}
+          ${small("Schritte", t.schritte != null ? stFmt(t.schritte) : "–", "", t.schritte != null ? Math.round(t.schritte / 10000 * 100) + " % vom Ziel" : "")}
+        </div>
+      </div>`;
+    }
+
+    function startGradesCard() {
+      const d = gData(), today = calKey(new Date());
+      const subs = d.subjects || [];
+      const avgs = subs.map(gAvg).filter(x => x != null);
+      const overall = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
+      const exams = subs.flatMap(s => (s.exams || []).map(e => ({ ...e, subj: s.name || "" })));
+      const last = exams.filter(e => typeof e.grade === "number" && e.date).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+      const next = exams.filter(e => typeof e.grade !== "number" && e.date && e.date >= today).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+      return `<div onclick="switchTab('grades')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-2 hover:border-teal-600/60">
+        <h2 class="text-sm font-medium text-teal-300">Noten</h2>
+        <p class="text-2xl font-semibold tabular-nums ${gColor(overall)}">${overall != null ? "Ø " + gFmt(overall) : "Keine Noten"}</p>
+        ${d.target ? `<p class="text-xs text-slate-400">Ziel ${gFmt(Number(d.target))}</p>` : ""}
+        ${last ? `<p class="text-sm"><span class="text-slate-400">Letzte Note</span> <span class="tabular-nums font-medium">${gFmt(last.grade)}</span> <span class="text-slate-400">${calEsc(last.subj)}, ${stDmy(last.date)}</span></p>` : ""}
+        ${next ? `<p class="text-sm"><span class="text-slate-400">Nächste Prüfung</span> ${stDmy(next.date)}${next.date.slice(0, 4) !== today.slice(0, 4) ? next.date.slice(0, 4) : ""} ${calEsc(next.subj)}</p>` : ""}
+      </div>`;
+    }
+
+    // Kontostand und Monatswerte direkt aus den gespeicherten Buchungen (ohne den Geld-Tab zu oeffnen)
+    function startMoney() {
+      const tx = readLocal("fd_tx", []);
+      if (!Array.isArray(tx) || !tx.length) return null;
+      const best = {};
+      for (const t of tx) {
+        if (t == null || t.s == null || !t.d) continue;
+        const k = t.acc || "a0", b = best[k];
+        if (!b || t.d > b.d || (t.d === b.d && (t.o || 0) < (b.o || 0))) best[k] = t;
+      }
+      const bv = Object.values(best);
+      const bal = bv.length ? { s: bv.reduce((a, t) => a + t.s, 0), d: bv.map(t => t.d).sort().pop() } : null;
+      const today = calKey(new Date());
+      let ym = today.slice(0, 7);
+      if (!tx.some(t => t && t.d && t.d.slice(0, 7) === ym)) {
+        const ds = tx.filter(t => t && t.d).map(t => t.d).sort();
+        if (ds.length) ym = ds[ds.length - 1].slice(0, 7);
+      }
+      let inc = 0, exp = 0;
+      for (const t of tx) {
+        if (!t || !t.d || t.d.slice(0, 7) !== ym) continue;
+        const parts = t.sp && t.sp.length ? t.sp.map(p => ({ a: p.a, cat: p.cat })) : [{ a: t.a, cat: t.cat }];
+        for (const p of parts) {
+          if (p.cat === "Geldtransfer" || typeof p.a !== "number") continue;
+          if (p.a > 0) inc += p.a; else exp -= p.a;
+        }
+      }
+      return { bal, ym, inc, exp };
+    }
+    function startMoneyCard() {
+      const m = startMoney();
+      const chf = v => "CHF " + v.toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const monat = m ? new Date(m.ym + "-15T12:00:00").toLocaleDateString("de-CH", { month: "long" }) : "";
+      return `<div onclick="switchTab('money')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-2 hover:border-teal-600/60">
+        <h2 class="text-sm font-medium text-teal-300">Finanzen</h2>
+        ${m ? `<p class="text-2xl font-semibold tabular-nums text-slate-100">${m.bal ? chf(m.bal.s) : "–"}</p>
+          ${m.bal ? `<p class="text-xs text-slate-400">Kontostand, Stand ${m.bal.d.split("-").reverse().join(".")}</p>` : ""}
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <div><div class="text-xs text-slate-400">Ausgaben ${monat}</div><div class="text-sm font-medium tabular-nums">${chf(m.exp)}</div></div>
+            <div><div class="text-xs text-slate-400">Einnahmen ${monat}</div><div class="text-sm font-medium tabular-nums">${chf(m.inc)}</div></div>
+          </div>`
+          : `<p class="text-sm text-slate-400">Noch keine Kontodaten – im Geld-Tab CSV oder JSON laden.</p>`}
+      </div>`;
+    }
+
     function renderStart() {
       const app = document.getElementById("app");
       if (activeTab !== "start") return;
-      const sum = moneyModule ? moneyModule.getSummary() : null;
-      const moneyText = sum && sum.bal
-        ? `CHF ${sum.bal.s.toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Stand ${sum.bal.d.split("-").reverse().join(".")})`
-        : "Noch keine Kontodaten – im Geld-Tab CSV oder JSON laden.";
-
-      app.innerHTML = `
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-          ${placeholderCard("Garmin", "Schlaf, HRV, Ruhepuls, Belastung & Aktivitäten.", "body")}
-          ${calendarStartCard()}
-          ${gradesStartCard()}
-          <div onclick="switchTab('money')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-1.5 hover:border-teal-600/60">
-            <h2 class="text-sm font-medium text-teal-300">Finanzen</h2>
-            <p class="text-lg font-semibold tabular-nums text-slate-100">${moneyText}</p>
-          </div>
-        </div>
+      app.innerHTML = `<div class="space-y-4">
+        ${startGarminCard()}
         ${moodStartCard()}
-      `;
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          ${calendarStartCard()}
+          ${startGradesCard()}
+          ${startMoneyCard()}
+        </div>
+        ${placeholderCard("Analysen & Zusammenhänge", "Platz für Korrelationen und Auswertungen, z. B. Schlaf und Training, Belastung und HRV, Stress und Noten.", "insights")}
+      </div>`;
     }
+    // STARTSEITE_END
 
     async function renderView() {
       if (activeTab === "grades") { renderGrades(); return; }
@@ -2736,186 +2835,68 @@
       return out.sort((a, b) => a.s - b.s);
     }
 
-    function matchActivityScore(pl, a) {
-      const diffDays = Math.abs(Math.round((Date.parse(pl.date + "T00:00:00Z") - Date.parse(a.datum + "T00:00:00Z")) / DAY));
-      if (diffDays > 1) return 0;
+    // WOCHENSTRUKTUR_START
+    // ---------- Disziplin nach Wochenstruktur ----------
+    const PLAN_AB = "2026-11-26";                                    // ab diesem Datum gilt die Wochenstruktur
+    const WOCHENZIEL = [["bike", "Velo", 2], ["run", "Laufen", 2]];  // Sportart, Anzeigename, Einheiten pro Woche
+    const WOCHEN_GEWICHT = [0.4, 0.3, 0.2, 0.1];                     // letzte abgeschlossene Wochen, neueste zuerst
 
-      const sameSport = a.sport === pl.sport;
-      const flexibleSport = (pl.sport === "other" || a.sport === "other") && diffDays === 0;
-      if (!sameSport && !flexibleSport) return 0;
-
-      let score = diffDays === 0 ? 100 : 40;
-      score += sameSport ? 50 : 15;
-
-      const actMin = a.dauer_min || 0;
-      if (actMin >= 10) score += 10;
-      if (pl.min > 0 && actMin > 0) {
-        const ratio = Math.min(actMin, pl.min) / Math.max(actMin, pl.min);
-        score += Math.round(ratio * 30);
-      } else {
-        score += Math.min(20, Math.round(actMin / 5));
+    function mondayOnOrAfter(d) { const mon = isoWeek(d).key; return mon >= d ? mon : addDays(mon, 7); }
+    function weekRow(p, mon) {
+      const end = addDays(mon, 6), cnt = {};
+      WOCHENZIEL.forEach(w => { cnt[w[0]] = 0; });
+      for (const a of p.acts) {
+        if ((a.dauer_min || 0) < TRAININGSTAG_MIN || a.datum < mon || a.datum > end) continue;
+        if (a.sport in cnt) cnt[a.sport]++;
       }
-      return score;
+      const parts = WOCHENZIEL.map(w => ({ n: w[1], z: w[2], c: cnt[w[0]] }));
+      const erf = parts.reduce((s, x) => s + Math.min(x.c / x.z, 1), 0) / parts.length;
+      return { mon, kw: isoWeek(mon).kw, parts, erf };
     }
+    function actKey(a) { return "a:" + (a.id || (a.datum + "_" + a.name + "_" + (a.dauer_min || 0))); }
 
-// FIXED_WEEKLY_PLAN_START
-    function fixedWeeklyPlansForRange(existingPlans, startDate, endDate, now = new Date()) {
-      const out = [];
-      for (let ms = Date.parse(startDate + "T00:00:00Z"), endMs = Date.parse(endDate + "T00:00:00Z"); ms <= endMs; ms += DAY) {
-        const dt = new Date(ms);
-        const dateStr = dt.toISOString().slice(0, 10);
-        const dow = dt.getUTCDay(); // 0=So, 1=Mo, 2=Di, 3=Mi, 4=Do, 5=Fr, 6=Sa
-        let slot = null;
-        if (dow === 1 || dow === 4) {
-          slot = { sport: "run", title: "Laufen (Wochenplan)" };
-        } else if (dow === 2 || dow === 6) {
-          slot = { sport: "bike", title: "Velo (Wochenplan)" };
-        }
-        if (!slot) continue;
-
-        const alreadyPlanned = existingPlans.some(pl => pl.date === dateStr && pl.sport === slot.sport);
-        if (alreadyPlanned) continue;
-
-        const endOfDay = new Date(Date.parse(dateStr + "T23:59:59"));
-        out.push({
-          key: dateStr + "|fixplan:" + slot.sport,
-          cal: "Wochenplan",
-          title: slot.title,
-          date: dateStr,
-          sport: slot.sport,
-          min: null,
-          s: new Date(Date.parse(dateStr + "T18:00:00")),
-          ended: endOfDay <= now,
-          fixedPlan: true
-        });
-      }
-      return out;
-    }
-// FIXED_WEEKLY_PLAN_END
-
-    // Disziplin (0-100): 50 % Erfuellung, 25 % Umfang, 25 % Konstanz (letzte 28 Tage)
-    // DISZIPLIN_TIMEFRAME_START
-    function resolveDisziplinRange(todayStr, plans = [], acts = [], days = [], fallbackDays = 28) {
-      const parseUtc = (s) => new Date(Date.parse(s + "T00:00:00Z"));
-      const toYmd = (d) => d.toISOString().slice(0, 10);
-      const nowUtc = parseUtc(todayStr);
-
-      let raw = "";
-      try {
-        const gaButtons = [...document.querySelectorAll("#ga-ranges [data-days]")];
-        const activeGaBtn = gaButtons.find(
-          (el) =>
-            el.classList.contains("active") ||
-            el.classList.contains("bg-teal-600") ||
-            el.getAttribute("aria-pressed") === "true" ||
-            el.getAttribute("aria-selected") === "true"
-        );
-        if (activeGaBtn) {
-          raw = String(activeGaBtn.getAttribute("data-days") || activeGaBtn.textContent || "").trim().toLowerCase();
-        }
-      } catch (_) {}
-
-      if (raw === "all" || raw.includes("alltime") || raw.includes("gesamt") || raw.includes("alles")) {
-        // Bei Alltime nur ab dem ersten Plan-Eintrag oder der ersten Aktivitaet starten,
-        // damit fruehere Jahre ohne Trainingsplan den Score nicht verfaelschen.
-        const trainingDates = [
-          ...plans.map((x) => x && x.date).filter(Boolean),
-          ...acts.map((x) => x && x.datum).filter(Boolean),
-        ].sort();
-        const fallbackFrom = toYmd(new Date(nowUtc.getTime() - (fallbackDays - 1) * DAY));
-        const startStr = trainingDates[0] && trainingDates[0] <= todayStr ? trainingDates[0] : fallbackFrom;
-        const spanDays = Math.max(1, Math.round((nowUtc.getTime() - parseUtc(startStr).getTime()) / DAY) + 1);
-        return { from: startStr, to: todayStr, days: spanDays, label: "Alltime" };
-      }
-
-      let nDays = null;
-      const numMatch = raw.match(/\b(\d{1,4})\b/);
-      if (numMatch) {
-        const val = parseInt(numMatch[1], 10);
-        if (val > 0) nDays = val;
-      }
-
-      const effectiveDays = nDays || fallbackDays;
-      const fromDt = new Date(nowUtc.getTime() - (effectiveDays - 1) * DAY);
-      return { from: toYmd(fromDt), to: todayStr, days: effectiveDays, label: effectiveDays + " Tage" };
-    }
-// DISZIPLIN_TIMEFRAME_END
-
+    // Disziplin (0-100): 75 % Erfuellung (Einheiten pro Woche gegen das Ziel), 25 % Serie (Wochen in Folge mit erreichtem Ziel)
     function disziplin(p, plans, today) {
-      const { from, days: spanDays } = resolveDisziplinRange(today, plans, p.acts, p.days, 28);
+      const ausn = readLocal("training_ausnahme", {}) || {};
+      const cur = isoWeek(today).key, firstMon = mondayOnOrAfter(PLAN_AB);
+      const curRow = weekRow(p, cur);
+      curRow.ausn = !!ausn[cur];
+      const cand = [], ausnWeeks = [];
+      if (curRow.erf >= 1 && !curRow.ausn) cand.push(curRow);          // laufende Woche zaehlt erst, wenn das Ziel erreicht ist
+      for (let k = 1; k <= 12; k++) {
+        const mon = addDays(cur, -7 * k);
+        if (mon < firstMon) break;
+        if (ausn[mon]) { ausnWeeks.push({ mon, kw: isoWeek(mon).kw }); continue; }
+        cand.push(weekRow(p, mon));
+      }
+      const weeks = cand.slice(0, WOCHEN_GEWICHT.length);
+      let streak = 0;
+      for (const w of cand) { if (w.erf >= 1) streak++; else break; }
+      const wsum = WOCHEN_GEWICHT.slice(0, weeks.length).reduce((a, b) => a + b, 0);
+      const erf = weeks.length ? weeks.reduce((s, w, i) => s + w.erf * WOCHEN_GEWICHT[i], 0) / wsum : null;
+      const serie = weeks.length ? Math.min(streak, 4) / 4 : null;
+      const score = erf != null ? Math.round(100 * (0.75 * erf + 0.25 * serie)) : null;
       const rf = readLocal("training_reflexion", {}) || {};
-      const calWin = plans.filter(x => x.date >= from && x.date <= today);
-      const fixedWin = fixedWeeklyPlansForRange(calWin, from, today);
-      const win = [...calWin, ...fixedWin].sort((a, b) => a.s - b.s);
-      const used = new Set();
-
-      for (const pl of win) {
-        let bestIdx = -1, bestScore = 0;
-        p.acts.forEach((a, i) => {
-          if (used.has(i)) return;
-          const sc = matchActivityScore(pl, a);
-          if (sc > bestScore) { bestScore = sc; bestIdx = i; }
-        });
-        if (bestIdx >= 0) { used.add(bestIdx); pl.act = p.acts[bestIdx]; }
-        pl.rf = rf[pl.key] || null;
-      }
-
-      const extraActs = p.acts.filter((a, i) =>
-        !used.has(i) &&
-        a.datum >= from &&
-        a.datum <= today &&
-        (a.dauer_min || 0) >= TRAININGSTAG_MIN
-      );
-      const extraDone = extraActs.length;
-
-      const past = win.filter(x => x.date < today);
-      let erf = null, umf = null, plannedDone = 0;
-      if (past.length || extraDone > 0) {
-        plannedDone = past.reduce((a, pl) => a + (pl.rf && pl.rf.s ? (pl.rf.s === "done" ? 1 : pl.rf.s === "partial" ? 0.5 : 0) : (pl.act ? 1 : 0)), 0);
-        const totalDone = plannedDone + extraDone;
-        erf = past.length ? Math.min(1, totalDone / past.length) : 1;
-
-        const withMin = past.filter(pl => pl.min > 0);
-        const extraMin = extraActs.reduce((s, a) => s + (a.dauer_min || 0), 0);
-        if (withMin.length) {
-          let soll = 0, ist = 0;
-          for (const pl of withMin) {
-            soll += pl.min;
-            const st = pl.rf && pl.rf.s, d = pl.act ? (pl.act.dauer_min || 0) : 0;
-            const i = st === "skipped" ? 0 : (st === "done" && !pl.act) ? pl.min : (st === "partial" && !pl.act) ? pl.min * 0.5 : d;
-            ist += Math.min(i, pl.min);
-          }
-          umf = soll > 0 ? Math.min(1, (ist + extraMin) / soll) : null;
-        } else if (extraMin > 0) {
-          umf = 1;
-        }
-      }
-
-      const tdays = new Set(p.acts.filter(a => a.datum >= from && a.datum <= today && (a.dauer_min || 0) >= TRAININGSTAG_MIN).map(a => a.datum));
-      const weeksInSpan = Math.max(1, (spanDays || 28) / 7);
-      const zielPerWeek = past.length >= 4 ? clamp(Math.round(past.length / weeksInSpan), 2, 7) : 3;
-      const zielTotal = Math.max(1, Math.round(zielPerWeek * weeksInSpan));
-      const kon = p.acts.length ? Math.min(1, tdays.size / zielTotal) : null;
-      const comps = [];
-      if (erf != null) comps.push({ k: "Erfüllung", w: 50, v: erf });
-      if (umf != null) comps.push({ k: "Umfang", w: 25, v: umf });
-      if (kon != null) comps.push({ k: "Konstanz", w: 25, v: kon });
-      const score = comps.length ? Math.round(100 * comps.reduce((a, c) => a + c.v * c.w, 0) / comps.reduce((a, c) => a + c.w, 0)) : null;
-      const pending = win.filter(pl => pl.ended && pl.date >= addDays(today, -7) && !(pl.rf && (pl.rf.s === "skipped" || (pl.rf.s && pl.rf.f != null)))).reverse().slice(0, 5);
-      return { score, erf, umf, kon, pastN: past.length, done: plannedDone, extraDone, tdays: tdays.size, ziel: zielTotal, pending };
+      const from = addDays(today, -7);
+      const pending = p.acts.filter(a => a.datum >= from && a.datum <= today && (a.dauer_min || 0) >= TRAININGSTAG_MIN && !(rf[actKey(a)] && rf[actKey(a)].f != null)).slice(-3).reverse();
+      return { score, erf, serie, streak, weeks, cur: curRow, ausnWeeks, pending, nWeeks: weeks.length, firstMon };
     }
-    function reflRow(pl) {
-      const k = esc(encodeURIComponent(pl.key));
-      const btn = (attr, val, label) => `<button type="button" data-refl="${k}" ${attr}="${val}" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 text-slate-200 hover:bg-slate-700">${label}</button>`;
-      const needStatus = !(pl.rf && pl.rf.s);
-      const q = needStatus
-        ? btn("data-st", "done", "Gemacht") + btn("data-st", "partial", "Teilweise") + btn("data-st", "skipped", "Nicht gemacht")
-        : `<span class="text-xs text-slate-400 self-center">Wie ging's?</span>` + btn("data-feel", "1", "Schwer") + btn("data-feel", "2", "Okay") + btn("data-feel", "3", "Gut");
+    function toggleAusnahme(mon) {
+      const a = Object.assign({}, readLocal("training_ausnahme", {}) || {});
+      if (a[mon]) delete a[mon]; else a[mon] = true;
+      Store.set("training_ausnahme", a);   // lokal sofort, Cloud im Hintergrund
+      render(prep());
+    }
+    function feelRow(a) {
+      const k = esc(encodeURIComponent(actKey(a)));
+      const btn = (val, label) => `<button type="button" data-refl="${k}" data-feel="${val}" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 text-slate-200 hover:bg-slate-700">${label}</button>`;
       return `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3 space-y-2">
-        <div class="min-w-0"><div class="text-sm truncate">${sportIcon(pl.sport)} ${esc(pl.title)}</div>
-          <div class="text-xs text-slate-400">${wday(pl.date)} ${dmy(pl.date)}, ${pl.act ? "Garmin: " + dur(pl.act.dauer_min) + " erkannt" : "keine Garmin-Aktivität erkannt"}</div></div>
-        <div class="flex flex-wrap gap-1.5">${q}</div></div>`;
+        <div class="min-w-0"><div class="text-sm truncate">${sportIcon(a.sport)} ${esc(a.name || sportName(a.sport))}</div>
+          <div class="text-xs text-slate-400">${wday(a.datum)} ${dmy(a.datum)}, ${dur(a.dauer_min)}</div></div>
+        <div class="flex flex-wrap gap-1.5"><span class="text-xs text-slate-400 self-center">Wie ging's?</span>${btn(1, "Schwer")}${btn(2, "Okay")}${btn(3, "Gut")}</div></div>`;
     }
+    // WOCHENSTRUKTUR_END
+
     function bar(label, v, extra, tip) {
       const info = tip ? gaInfoBtn(tip) : "";
       return `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
@@ -2945,23 +2926,23 @@
       return card("Bereitschaft", tip, inner);
     }
     function disCard(dz) {
-      const rows = dz.pending.map(reflRow).join("");
-      const hint = dz.pastN === 0 && dz.extraDone === 0
-        ? note("Keine vergangenen Trainingstermine im Privatkalender oder Wochenplan (Mo/Do Laufen, Di/Sa Velo) erkannt.")
-        : "";
-      const erfTip = dz.pastN
-        ? `Erfüllung (50 %): erledigt ${fmtDe(dz.done, dz.done % 1 ? 1 : 0)} von ${dz.pastN} geplant` + (dz.extraDone ? ` (+${dz.extraDone} ungeplant in Garmin)` : "")
-        : (dz.extraDone ? `Erfüllung (50 %): ${dz.extraDone} spontane Garmin-Einheiten (keine Termine im Privatkalender geplant)` : "Erfüllung (50 %): keine geplanten Einheiten");
-      const umfTip = "Umfang (25 %): geleistete gegenüber geplanter Dauer";
-      const konTip = `Konstanz (25 %): ${dz.tdays} Trainingstage, Ziel ${dz.ziel}`;
-      const inner = `<div class="flex items-end gap-3"><div class="text-4xl font-semibold tabular-nums">${dz.score != null ? dz.score : "n/a"}</div><div class="pb-1 text-xs text-slate-400">letzte 28 Tage</div></div>${hint}
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          ${bar("Erfüllung", dz.erf, "", erfTip)}
-          ${bar("Umfang", dz.umf, "", umfTip)}
-          ${bar("Konstanz", dz.kon, "", konTip)}
+      const ziel = WOCHENZIEL.map(w => w[2] + "× " + w[1]).join(" und ");
+      const chips = parts => parts.map(x => `<span class="px-2 py-0.5 rounded-full text-xs ${x.c >= x.z ? "bg-emerald-500/15 text-emerald-300" : "bg-slate-800 text-slate-300"}">${x.n} ${x.c}/${x.z}</span>`).join("");
+      const ausBtn = (mon, on) => `<button type="button" data-ausn="${esc(encodeURIComponent(mon))}" class="text-xs text-slate-400 hover:text-slate-200 underline shrink-0">${on ? "Ausnahme zurücknehmen" : "Ausnahmewoche"}</button>`;
+      const row = (title, body, btn) => `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3 space-y-2"><div class="flex items-center justify-between gap-2"><span class="text-sm">${title}</span>${btn}</div><div class="flex flex-wrap gap-1.5">${body}</div></div>`;
+      const curHtml = row("Diese Woche (KW " + dz.cur.kw + ")", dz.cur.ausn ? `<span class="text-xs text-slate-400">Ausnahmewoche, wird nicht bewertet.</span>` : chips(dz.cur.parts), ausBtn(dz.cur.mon, dz.cur.ausn));
+      const pastHtml = dz.weeks.filter(w => w !== dz.cur).map(w => row("KW " + w.kw + " (ab " + dmy(w.mon) + ")", chips(w.parts), ausBtn(w.mon, false))).join("");
+      const ausHtml = dz.ausnWeeks.map(w => row("KW " + w.kw + " (ab " + dmy(w.mon) + ")", `<span class="text-xs text-slate-400">Ausnahmewoche, nicht bewertet.</span>`, ausBtn(w.mon, true))).join("");
+      const hint = dz.nWeeks === 0 ? note("Noch keine abgeschlossene Woche seit Planstart. Die erste volle Woche beginnt am " + dmyy(dz.firstMon) + ".") : "";
+      const rows = dz.pending.map(feelRow).join("");
+      const inner = `<div class="flex items-end gap-3"><div class="text-4xl font-semibold tabular-nums">${dz.score != null ? dz.score : "n/a"}</div><div class="pb-1 text-xs text-slate-400">letzte 4 Wochen seit Planstart ${dmyy(PLAN_AB)}</div></div>${hint}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${bar("Erfüllung", dz.erf, "", "Erfüllung (75 %): Einheiten pro Woche gegen das Ziel (" + ziel + "), die letzten 4 abgeschlossenen Wochen zählen 40 / 30 / 20 / 10 %.")}
+          ${bar("Serie", dz.serie, "", "Serie (25 %): " + dz.streak + " Wochen in Folge mit erreichtem Wochenziel (voll bei 4).")}
         </div>
+        <div class="space-y-2">${curHtml}${pastHtml}${ausHtml}</div>
         ${rows ? `<div class="space-y-2"><p class="text-sm font-medium text-slate-200">Offene Reflexion</p>${rows}</div>` : ""}`;
-      return card("Disziplin", "Erfüllung 50 %, Umfang 25 %, Konstanz 25 %. Geplant ist der Kalender sowie zusätzlich Mo/Do Laufen und Di/Sa Velo (Schwimmen, Kraft & Ruhe wie bisher).", inner,
+      return card("Disziplin", "Wochenziel " + ziel + ", egal an welchem Tag (Einheiten ab " + TRAININGSTAG_MIN + " Minuten, Garmin-Daten). Schwimmen und Kraft zählen nicht gegen das Ziel. Erfüllung 75 %, Serie 25 %. Eine Woche mit Ausnahme (krank, Ferien) wird nicht bewertet. Gilt ab " + dmyy(PLAN_AB) + ".", inner,
         dz.pending.length ? `<span class="text-xs px-2 py-0.5 rounded-full border border-amber-500/50 text-amber-300">${dz.pending.length} offen</span>` : "");
     }
 
@@ -2974,13 +2955,15 @@
       const mm = readLocal("mood", {}) || {};
       const mood = moodScore(mm[today]) != null ? moodScore(mm[today]) : moodScore(mm[t.datum]);
       const rd = readiness(rec, fs, mood, warn);
-      const dz = disziplin(p, planEvents(), today);
+      const dz = disziplin(p, [], today);
       return `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${warnCard(warn)}${readyCard(rd, fs)}</div>${disCard(dz)}`;
     }
     function initScores() {
       const panel = document.getElementById("garmin-tab-panel");
       if (!panel) return;
       panel.addEventListener("click", ev => {
+        const ab = ev.target && ev.target.closest ? ev.target.closest("[data-ausn]") : null;
+        if (ab) { toggleAusnahme(decodeURIComponent(ab.dataset.ausn)); return; }
         const b = ev.target && ev.target.closest ? ev.target.closest("[data-refl]") : null;
         if (!b) return;
         const patch = b.dataset.st ? { s: b.dataset.st } : (b.dataset.feel ? { f: Number(b.dataset.feel) } : null);
@@ -2992,6 +2975,24 @@
         render(prep());
       });
     }
+    // GARMIN_START_SUMMARY_START
+    // Kurzfassung fuer die Startseite (Scores werden hier berechnet, die Startseite zeigt sie nur an)
+    window.gaStartSummary = function () {
+      try {
+        const p = prep();
+        if (!p || !p.days.length) return null;
+        const days = p.days, last = days[days.length - 1].datum, first = days[0].datum, today = todayStr();
+        const ti = pickToday(days), t = days[ti];
+        const ls = loadStats(p, last, first);
+        const warn = warnsignal(p, ti, ls), fs = formStats(p, last, first);
+        const mm = readLocal("mood", {}) || {};
+        const mood = moodScore(mm[today]) != null ? moodScore(mm[today]) : moodScore(mm[t.datum]);
+        const rec = recs(p)[ti], rd = readiness(rec, fs, mood, warn);
+        const dz = disziplin(p, typeof planEvents === "function" ? planEvents() : [], today);
+        return { t, rec, rd, warn, ls, dz };
+      } catch (e) { console.error("Garmin-Zusammenfassung:", e); return null; }
+    };
+    // GARMIN_START_SUMMARY_END
     // GARMIN_SCORES_END
 
     // ---------- Seite aufbauen ----------
