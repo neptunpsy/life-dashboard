@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import os
 import re
+import time
 from urllib.parse import parse_qs, quote, urlparse
 from zoneinfo import ZoneInfo
 
@@ -87,6 +88,52 @@ def to_local(v):
     return v
 
 
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "Accept": "text/calendar, text/plain;q=0.9, */*;q=0.5",
+}
+VERSUCHE = 3
+PAUSE = 3   # Sekunden, wird pro Versuch verdoppelt/verdreifacht
+
+
+def clean_url(u):
+    """Entfernt Leerzeichen, Zeilenumbrueche, unsichtbare Zeichen und Anfuehrungszeichen aus einer eingefuegten Adresse."""
+    u = re.sub(r"[\s\u200b-\u200f\u2028\u2029\u2060\ufeff\u00a0]+", "", str(u))
+    return u.strip("\"'<>,;")
+
+
+def ungueltige_zeichen(u):
+    return len(re.findall(r"[^A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]", u))
+
+
+def gekuerzt(text, url):
+    """Kurze, bereinigte Server-Antwort fuer das Log; Teile der Adresse (Schluessel) werden geschwaerzt."""
+    t = " ".join((text or "").split())[:160]
+    for teil in re.split(r"[?&=]", url)[1:]:
+        if len(teil) >= 8:
+            t = t.replace(teil, "***")
+    return t
+
+
+def fetch_ical(url):
+    """Holt die Adresse bis zu VERSUCHE-mal. Gibt (Inhalt, None) oder (None, (Status, Antwort-Auszug)) zurueck."""
+    letzte = (None, "")
+    for versuch in range(1, VERSUCHE + 1):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=30)
+            r.raise_for_status()
+            return r.content, None
+        except requests.RequestException as exc:
+            resp = getattr(exc, "response", None)
+            status = getattr(resp, "status_code", None)
+            letzte = (status, gekuerzt(getattr(resp, "text", ""), url) if resp is not None else "")
+            if status in (401, 403, 404):
+                break   # Wiederholen bringt hier nichts
+        if versuch < VERSUCHE:
+            time.sleep(PAUSE * versuch)
+    return None, letzte
+
+
 def embed_zu_ical(url):
     """Google-Einbettungslink -> oeffentliche iCal-Adresse (klappt nur bei oeffentlichen Kalendern)."""
     src = (parse_qs(urlparse(url).query).get("src") or [""])[0]
@@ -120,23 +167,27 @@ def collect_events():
                 continue
             print(f"HINWEIS: Kalender '{name}' ist ein Einbettungslink, versuche die oeffentliche iCal-Adresse.")
             url, umgewandelt = ical, True
-        try:
-            r = requests.get(url, timeout=30)
-            r.raise_for_status()
-        except requests.RequestException as exc:
-            status = getattr(getattr(exc, "response", None), "status_code", None)
+        url = clean_url(url)
+        schlecht = ungueltige_zeichen(url)
+        if schlecht:
+            print(f"HINWEIS: Die Adresse von '{name}' enthaelt {schlecht} ungueltige Zeichen (Laenge {len(url)}). Bitte neu einfuegen.")
+        content, fehler = fetch_ical(url)
+        if content is None:
+            status, auszug = fehler
             print(f"FEHLER: Kalender '{name}' konnte nicht geladen werden "
-                  f"({'HTTP ' + str(status) if status else 'Verbindungsfehler'}). Die URL wird aus Sicherheitsgruenden nicht ausgegeben.")
+                  f"({'HTTP ' + str(status) if status else 'Verbindungsfehler'}, {VERSUCHE} Versuche). Die URL wird aus Sicherheitsgruenden nicht ausgegeben.")
+            if auszug:
+                print(f"        Antwort des Servers (gekuerzt): {auszug}")
             if umgewandelt:
                 print("        Der Kalender ist vermutlich nicht oeffentlich. Noetig ist die 'Geheime Adresse im iCal-Format' "
                       "(Google Kalender > Einstellungen des Kalenders > Kalender integrieren).")
             failed.append(name)
             continue
-        if b"BEGIN:VCALENDAR" not in r.content[:4096]:
+        if b"BEGIN:VCALENDAR" not in content[:4096]:
             print(f"FEHLER: Kalender '{name}' lieferte keine iCal-Daten (Login-Seite oder falscher Link). Kalender uebersprungen.")
             failed.append(name)
             continue
-        cal = Calendar.from_ical(r.content)
+        cal = Calendar.from_ical(content)
 
         count_cal = 0
         for ev in recurring_ical_events.of(cal).between(start_bound, end_bound):
@@ -179,6 +230,26 @@ def main():
     )
     r.raise_for_status()
     tok = r.json()
+
+    if failed:
+        try:
+            g = requests.get(
+                f"{SUPABASE_URL}/rest/v1/user_state",
+                headers={"apikey": ANON_KEY, "Authorization": "Bearer " + tok["access_token"]},
+                params={"select": "payload", "user_id": "eq." + tok["user"]["id"], "module_key": "eq.calendar"},
+                timeout=30,
+            )
+            g.raise_for_status()
+            rows = g.json()
+            alt = (rows[0]["payload"] or {}).get("events", []) if rows else []
+            for name in failed:
+                behalten = [e for e in alt if e.get("cal") == name]
+                events.extend(behalten)
+                if behalten:
+                    print(f"HINWEIS: Von '{name}' werden {len(behalten)} Termine vom letzten erfolgreichen Lauf behalten.")
+            events.sort(key=lambda x: x["start"])
+        except Exception:
+            print("HINWEIS: Alte Termine konnten nicht gelesen werden; fehlgeschlagene Kalender fehlen vorerst.")
 
     row = {
         "user_id": tok["user"]["id"],
