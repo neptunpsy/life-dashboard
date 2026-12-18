@@ -3460,5 +3460,438 @@
   })();
 </script>
 <!-- GARMIN_V2_END -->
+<!-- JOURNAL_V1_START -->
+<script>
+(function () {
+  "use strict";
+  // Leistungsjournal: Gewicht, FTP (W / W/kg), VO2max, Schwellenpuls, CSS und eigene Messgroessen.
+  // Speicherung: Modul "journal" (localStorage + Supabase ueber Store). Garmin-Werte kommen aus body.messwerte.
+  const KEY = "journal";
+  const GRID = "#334155", TICK = "#94a3b8";
+  const TYPES = {
+    weight:   { label: "Gewicht",         unit: "kg",        dec: 1, color: "#38bdf8", better: 0 },
+    ftp:      { label: "FTP",             unit: "W",         dec: 0, color: "#2dd4bf", better: 1 },
+    vo2_bike: { label: "VO2max Velo",     unit: "ml/kg/min", dec: 1, color: "#a78bfa", better: 1 },
+    vo2_run:  { label: "VO2max Laufen",   unit: "ml/kg/min", dec: 1, color: "#fb923c", better: 1 },
+    lthr:     { label: "Schwellenpuls",   unit: "bpm",       dec: 0, color: "#f87171", better: 0 },
+    css:      { label: "CSS Schwimmen",   unit: "min/100 m", dec: 0, color: "#22d3ee", better: -1, time: true }
+  };
+  const CUSTOM_COLORS = ["#facc15", "#f472b6", "#4ade80", "#c084fc", "#60a5fa", "#fb7185"];
+  const RANGES = [["90", "3 Monate"], ["365", "1 Jahr"], ["all", "Alltime"]];
+
+  let J = null, view = "train", range = "all", ftpMode = "w", formOpen = false, listLimit = 15, listFilter = "all";
+  const charts = {};
+
+  // ---------- Helfer ----------
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const todayStr = () => new Date().toLocaleDateString("sv-SE");
+  const dayMs = d => Date.parse(d + "T12:00:00Z");
+  const dmyy = d => d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4);
+  const tsDmy = ms => { const d = new Date(ms).toISOString().slice(0, 10); return d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(2, 4); };
+  const fmtNum = (v, dec) => (v == null || !isFinite(v)) ? "–" : v.toFixed(dec).replace(".", ",");
+  const fmtSec = s => { let m = Math.floor(s / 60), r = Math.round(s - m * 60); if (r === 60) { m++; r = 0; } return m + ":" + String(r).padStart(2, "0"); };
+  const byDate = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+  const el = id => document.getElementById(id);
+  const val = id => { const e = el(id); return e ? e.value : ""; };
+
+  function info(type) {
+    if (TYPES[type]) return TYPES[type];
+    const i = J.customs.findIndex(c => "c:" + c.id === type);
+    if (i < 0) return null;
+    const c = J.customs[i];
+    return { label: c.name, unit: c.unit || "", dec: null, color: CUSTOM_COLORS[i % CUSTOM_COLORS.length], better: 0, custom: true, cid: c.id };
+  }
+  function fmt(type, v) {
+    const t = info(type);
+    if (!t) return String(v);
+    if (t.time) return fmtSec(v);
+    if (t.dec == null) return String(Math.round(v * 100) / 100).replace(".", ",");
+    return fmtNum(v, t.dec);
+  }
+
+  // ---------- Daten ----------
+  function load() {
+    let raw = null;
+    try { raw = readLocal(KEY, null); } catch (e) { raw = null; }
+    J = raw && Array.isArray(raw.entries) ? raw : { v: 1, entries: [], customs: [], tomb: [] };
+    if (!Array.isArray(J.customs)) J.customs = [];
+    if (!Array.isArray(J.tomb)) J.tomb = [];
+    J.entries = J.entries.filter(e => e && e.id && e.type && typeof e.date === "string" && typeof e.value === "number" && isFinite(e.value));
+  }
+  function save() {
+    J.v = 1;
+    try { return Promise.resolve(Store.set(KEY, J)); } catch (e) { return Promise.resolve(); }
+  }
+  // Garmin-Messwerte aus dem Export in das Journal uebernehmen (so bleibt die Historie ueber die 12 Wochen des Exports hinaus erhalten)
+  function importGarmin() {
+    let raw = null;
+    try { raw = readLocal("body", null); } catch (e) { raw = null; }
+    const b = raw && (raw.body || raw);
+    const list = b && Array.isArray(b.messwerte) ? b.messwerte : [];
+    if (!list.length) return false;
+    const byId = new Map(J.entries.map(e => [e.id, e]));
+    let changed = false;
+    for (const m of list) {
+      if (!m || !TYPES[m.typ] || typeof m.datum !== "string" || m.datum.length < 10) continue;
+      const v = Number(m.wert);
+      if (!isFinite(v) || v <= 0) continue;
+      const date = m.datum.slice(0, 10), id = "g-" + m.typ + "-" + date;
+      if (J.tomb.includes(id)) continue;
+      const ex = byId.get(id);
+      if (ex) { if (ex.src === "garmin" && ex.value !== v) { ex.value = v; changed = true; } continue; }
+      const e = { id, date, type: m.typ, value: v, note: "", src: "garmin" };
+      J.entries.push(e); byId.set(id, e); changed = true;
+    }
+    return changed;
+  }
+  // Pro Tag und Typ ein Wert; manuell schlaegt Garmin
+  function pointsOf(type) {
+    const by = new Map();
+    for (const e of J.entries) {
+      if (e.type !== type) continue;
+      const ex = by.get(e.date);
+      if (!ex || (ex.src === "garmin" && e.src !== "garmin")) by.set(e.date, e);
+    }
+    return [...by.values()].sort(byDate);
+  }
+  function inRange(pts) {
+    if (range === "all") return pts;
+    const cut = new Date(Date.now() - Number(range) * 864e5).toLocaleDateString("sv-SE");
+    return pts.filter(p => p.date >= cut);
+  }
+  function weightAt(ws, date) {
+    if (!ws.length) return null;
+    let w = null;
+    for (const x of ws) { if (x.date <= date) w = x; else break; }
+    return (w || ws[0]).value;
+  }
+  function wkgPoints(ftp) {
+    const ws = pointsOf("weight");
+    return ftp.map(p => { const w = weightAt(ws, p.date); return w ? Object.assign({}, p, { value: p.value / w }) : null; }).filter(Boolean);
+  }
+
+  // ---------- Diagramme ----------
+  function destroyCharts() { Object.keys(charts).forEach(k => { try { charts[k].destroy(); } catch (e) {} delete charts[k]; }); }
+  function dsOf(pts, label, color) {
+    const many = pts.length > 60;
+    return {
+      label, borderColor: color, backgroundColor: color, borderWidth: 2, tension: 0.25, spanGaps: true,
+      data: pts.map(p => ({ x: dayMs(p.date), y: p.value, d: p.date, s: p.src === "garmin" ? "garmin" : "manuell", n: p.note || "" })),
+      pointRadius: pts.map(p => p.src === "garmin" ? (many ? 0 : 2.5) : 4.5),
+      pointHoverRadius: 6,
+      pointBackgroundColor: pts.map(p => p.src === "garmin" ? color : "#0f172a"),
+      pointBorderColor: color,
+      pointBorderWidth: pts.map(p => p.src === "garmin" ? 1 : 2)
+    };
+  }
+  function makeChart(id, sets, o) {
+    const cv = el(id);
+    if (!cv || typeof Chart === "undefined" || !sets.length) return;
+    let lo = Infinity, hi = -Infinity;
+    sets.forEach(s => s.data.forEach(p => { if (p.x < lo) lo = p.x; if (p.x > hi) hi = p.x; }));
+    if (!isFinite(lo)) return;
+    if (hi - lo < 864e5 * 6) { lo -= 864e5 * 3; hi += 864e5 * 3; } else { const pad = (hi - lo) * 0.03; lo -= pad; hi += pad; }
+    charts[id] = new Chart(cv, {
+      type: "line",
+      data: { datasets: sets },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: "nearest", axis: "x", intersect: false },
+        plugins: {
+          legend: { display: sets.length > 1, labels: { color: TICK, boxWidth: 10 } },
+          tooltip: { callbacks: {
+            title: items => items.length ? dmyy(items[0].raw.d) : "",
+            label: c => c.dataset.label + ": " + o.fmt(c.raw.y) + " " + o.unit + " (" + c.raw.s + ")" + (c.raw.n ? " – " + c.raw.n : "")
+          } }
+        },
+        scales: {
+          x: { type: "linear", min: lo, max: hi, ticks: { color: TICK, maxTicksLimit: 6, maxRotation: 0, callback: v => tsDmy(v) }, grid: { display: false } },
+          y: Object.assign({ ticks: { color: TICK, callback: v => o.fmt(v) }, grid: { color: GRID } }, o.y || {})
+        }
+      }
+    });
+  }
+
+  function deltaHtml(type, last, prev, dec) {
+    if (!prev) return "";
+    const t = info(type), diff = last.value - prev.value;
+    const txt = t && t.time ? Math.round(Math.abs(diff)) + " s" : fmtNum(Math.abs(diff), dec != null ? dec : (t && t.dec != null ? t.dec : 2));
+    if (txt.replace(/[^1-9]/g, "") === "") return `<span class="text-xs text-slate-400">unverändert</span>`;
+    const better = !t || !t.better ? null : diff * t.better > 0;
+    const cls = better === null ? "text-slate-300" : better ? "text-emerald-400" : "text-amber-400";
+    return `<span class="text-xs ${cls}">${diff > 0 ? "▲ +" : "▼ −"}${txt}</span>`;
+  }
+  function latestHtml(type, pts, label, unit, dec) {
+    if (!pts.length) return "";
+    const last = pts[pts.length - 1], prev = pts.length > 1 ? pts[pts.length - 2] : null;
+    const v = dec != null ? fmtNum(last.value, dec) : fmt(type, last.value);
+    return `<div class="flex flex-wrap items-baseline gap-x-2">${label ? `<span class="text-xs text-slate-400">${esc(label)}</span>` : ""}<span class="text-xl font-semibold tabular-nums">${v}</span><span class="text-xs text-slate-400">${esc(unit)}</span>${deltaHtml(type, last, prev, dec)}<span class="text-[11px] text-slate-500">${dmyy(last.date)}${last.src === "garmin" ? " · Garmin" : ""}</span></div>`;
+  }
+  function card(title, sub, right, inner) {
+    return `<div class="rounded-2xl border border-slate-800 bg-slate-900 p-4 md:p-5 space-y-3">
+      <div class="flex items-start justify-between gap-3"><div class="space-y-1"><h3 class="text-sm font-medium text-teal-300">${esc(title)}</h3>${sub || ""}</div>${right ? `<div class="flex items-center gap-1.5 shrink-0">${right}</div>` : ""}</div>${inner}</div>`;
+  }
+  const chartBox = id => `<div class="relative h-52"><canvas id="${id}"></canvas></div>`;
+  const emptyNote = `<p class="text-sm text-slate-500">Noch keine Einträge. Unten mit „+ Eintrag“ hinzufügen.</p>`;
+  const noRange = `<p class="text-sm text-slate-500">Keine Werte im gewählten Zeitraum.</p>`;
+  const pill = (attr, key, label, on, dis) => `<button type="button" ${attr}="${key}" ${dis ? "disabled" : ""} class="px-2.5 py-1 rounded-lg text-xs ${on ? "bg-teal-600 text-white font-medium" : "bg-slate-800 text-slate-300 hover:bg-slate-700"} ${dis ? "opacity-40 cursor-not-allowed" : ""}">${label}</button>`;
+
+  function simpleCard(type, jobs) {
+    const t = info(type), all = pointsOf(type), pts = inRange(all), id = "jr-c-" + type.replace(/[^a-z0-9]/gi, "_");
+    let inner = emptyNote;
+    if (all.length) {
+      inner = pts.length ? chartBox(id) : noRange;
+      if (pts.length) jobs.push(() => makeChart(id, [dsOf(pts, t.label, t.color)], { fmt: v => fmt(type, v), unit: t.unit, y: t.time ? { reverse: true } : null }));
+    }
+    const right = t.custom ? `<button type="button" data-jr-delcustom="${esc(t.cid)}" class="text-xs text-slate-500 hover:text-rose-400">Messgröße entfernen</button>` : "";
+    return card(t.label, latestHtml(type, all, "", t.unit), right, inner);
+  }
+
+  function renderCharts() {
+    const host = el("jr-charts");
+    if (!host) return;
+    destroyCharts();
+    const jobs = [], cards = [];
+
+    cards.push(simpleCard("weight", jobs));
+
+    // FTP mit Umschalter W / W/kg
+    const ftpAll = pointsOf("ftp"), hasW = pointsOf("weight").length > 0;
+    const mode = (ftpMode === "wkg" && hasW) ? "wkg" : "w";
+    const ftpShown = mode === "wkg" ? wkgPoints(ftpAll) : ftpAll;
+    const ftpPts = inRange(ftpShown);
+    let ftpInner = emptyNote;
+    if (ftpAll.length) {
+      if (!ftpShown.length) ftpInner = `<p class="text-sm text-slate-500">Für W/kg wird mindestens ein Gewichtseintrag gebraucht.</p>`;
+      else if (!ftpPts.length) ftpInner = noRange;
+      else {
+        ftpInner = chartBox("jr-c-ftp");
+        jobs.push(() => makeChart("jr-c-ftp", [dsOf(ftpPts, mode === "wkg" ? "FTP (W/kg)" : "FTP (W)", TYPES.ftp.color)],
+          mode === "wkg" ? { fmt: v => fmtNum(v, 2), unit: "W/kg" } : { fmt: v => fmtNum(v, 0), unit: "W" }));
+      }
+    }
+    const ftpSub = latestHtml("ftp", ftpShown, "", mode === "wkg" ? "W/kg" : "W", mode === "wkg" ? 2 : 0);
+    const ftpRight = pill("data-jr-ftp", "w", "Watt", mode === "w") + pill("data-jr-ftp", "wkg", "W/kg", mode === "wkg", !hasW);
+    cards.push(card("FTP", ftpSub, ftpRight, ftpInner));
+
+    // VO2max: Velo und Laufen in einem Diagramm
+    const vb = pointsOf("vo2_bike"), vr = pointsOf("vo2_run"), vbR = inRange(vb), vrR = inRange(vr);
+    let vInner = emptyNote;
+    if (vb.length || vr.length) {
+      if (vbR.length || vrR.length) {
+        vInner = chartBox("jr-c-vo2");
+        const sets = [];
+        if (vbR.length) sets.push(dsOf(vbR, "Velo", TYPES.vo2_bike.color));
+        if (vrR.length) sets.push(dsOf(vrR, "Laufen", TYPES.vo2_run.color));
+        jobs.push(() => makeChart("jr-c-vo2", sets, { fmt: v => fmtNum(v, 1), unit: "ml/kg/min" }));
+      } else vInner = noRange;
+    }
+    const vSub = latestHtml("vo2_bike", vb, "Velo", "ml/kg/min") + latestHtml("vo2_run", vr, "Laufen", "ml/kg/min");
+    cards.push(card("VO2max", vSub, "", vInner));
+
+    cards.push(simpleCard("lthr", jobs));
+    cards.push(simpleCard("css", jobs));
+    J.customs.forEach(c => cards.push(simpleCard("c:" + c.id, jobs)));
+
+    const chips = RANGES.map(r => pill("data-jr-range", r[0], r[1], range === r[0])).join("");
+    host.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap gap-1.5">${chips}</div><p class="text-xs text-slate-500">● Garmin (automatisch) &nbsp; ○ manuell</p></div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">${cards.join("")}</div>`;
+    jobs.forEach(j => j());
+  }
+
+  // ---------- Eintraege: Kopf, Formular, Liste ----------
+  function renderHead() {
+    const h = el("jr-head");
+    if (!h) return;
+    const types = Object.keys(TYPES).concat(J.customs.map(c => "c:" + c.id));
+    if (listFilter !== "all" && !types.includes(listFilter)) listFilter = "all";
+    h.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-3">
+      <h3 class="text-sm font-medium text-teal-300">Einträge</h3>
+      <div class="flex items-center gap-2">
+        <select data-jr-filter class="fd-inp" style="width:auto;margin-top:0" aria-label="Filter"><option value="all">Alle</option>${types.map(t => `<option value="${esc(t)}"${listFilter === t ? " selected" : ""}>${esc(info(t).label)}</option>`).join("")}</select>
+        <button type="button" data-jr-add class="fd-btn-p">+ Eintrag</button>
+      </div></div>`;
+  }
+  function renderForm() {
+    const f = el("jr-form");
+    if (!f) return;
+    f.classList.toggle("hidden", !formOpen);
+    if (!formOpen) { f.innerHTML = ""; return; }
+    if (f.firstChild) return;   // nicht neu aufbauen, solange jemand tippt
+    const opts = Object.keys(TYPES).map(k => `<option value="${k}">${esc(TYPES[k].label)}</option>`).join("")
+      + J.customs.map(c => `<option value="c:${esc(c.id)}">${esc(c.name)}</option>`).join("")
+      + `<option value="__new">+ Neue Messgröße …</option>`;
+    f.innerHTML = `<div class="rounded-2xl border border-teal-800/60 bg-slate-900 p-4 md:p-5 space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label class="block text-sm text-slate-400">Messgröße<select id="jr-type" class="fd-inp">${opts}</select></label>
+        <label class="block text-sm text-slate-400">Datum<input id="jr-date" type="date" class="fd-inp" value="${todayStr()}" /></label>
+        <div id="jr-new" class="hidden sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="block text-sm text-slate-400">Name der neuen Messgröße<input id="jr-name" type="text" maxlength="30" class="fd-inp" placeholder="z. B. Taillenumfang" /></label>
+          <label class="block text-sm text-slate-400">Einheit<input id="jr-unit" type="text" maxlength="12" class="fd-inp" placeholder="z. B. cm" /></label>
+        </div>
+        <label class="block text-sm text-slate-400">Wert <span id="jr-hint" class="text-slate-500"></span><input id="jr-val" type="text" inputmode="decimal" autocomplete="off" class="fd-inp" /></label>
+        <label class="block text-sm text-slate-400">Notiz (optional)<input id="jr-note" type="text" maxlength="80" class="fd-inp" placeholder="z. B. 20-Min-Test" /></label>
+      </div>
+      <p id="jr-msg" class="text-sm text-rose-400"></p>
+      <div class="flex gap-2"><button type="button" data-jr-save class="fd-btn-p">Speichern</button><button type="button" data-jr-cancel class="fd-btn">Abbrechen</button></div></div>`;
+    updateHint();
+  }
+  function updateHint() {
+    const type = val("jr-type"), hint = el("jr-hint"), nw = el("jr-new"), inp = el("jr-val");
+    if (!hint || !nw) return;
+    nw.classList.toggle("hidden", type !== "__new");
+    let h = "", ph = "";
+    if (type === "__new") { h = "(Zahl)"; ph = "z. B. 82,5"; }
+    else {
+      const t = info(type);
+      if (t && t.time) { h = "(m:ss pro 100 m)"; ph = "z. B. 1:45"; }
+      else if (t) { h = t.unit ? "(" + t.unit + ")" : ""; ph = t.dec === 0 ? "z. B. 250" : "z. B. 72,5"; }
+    }
+    hint.textContent = h;
+    if (inp) inp.placeholder = ph;
+  }
+  function formMsg(t) { const m = el("jr-msg"); if (m) m.textContent = t || ""; return false; }
+  function parseValue(type, raw) {
+    raw = String(raw || "").trim();
+    if (!raw) return null;
+    const t = type === "__new" ? null : info(type);
+    if (t && t.time) {
+      const m = /^(\d{1,2}):(\d{1,2})$/.exec(raw);
+      if (m) { const s = Number(m[1]) * 60 + Number(m[2]); return Number(m[2]) < 60 && s >= 30 && s <= 400 ? s : null; }
+      const n = Number(raw.replace(",", "."));
+      return isFinite(n) && n >= 30 && n <= 400 ? n : null;
+    }
+    const n = Number(raw.replace(",", "."));
+    if (!isFinite(n)) return null;
+    if (!(t && t.custom) && type !== "__new" && n <= 0) return null;
+    return n;
+  }
+  function doSave() {
+    let type = val("jr-type");
+    const date = val("jr-date"), note = val("jr-note").trim().slice(0, 80);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return formMsg("Bitte ein Datum wählen.");
+    let name = "", unit = "";
+    if (type === "__new") {
+      name = val("jr-name").trim().slice(0, 30); unit = val("jr-unit").trim().slice(0, 12);
+      if (!name) return formMsg("Bitte einen Namen für die neue Messgröße eingeben.");
+    }
+    const v = parseValue(type, val("jr-val"));
+    if (v == null) return formMsg(info(type) && info(type).time ? "Bitte die Zeit als m:ss eingeben, z. B. 1:45." : "Bitte einen gültigen Wert eingeben.");
+    if (type === "__new") {
+      const cid = "c" + Date.now().toString(36);
+      J.customs.push({ id: cid, name, unit });
+      type = "c:" + cid;
+    }
+    J.entries = J.entries.filter(e => !(e.type === type && e.date === date && e.src !== "garmin"));
+    J.entries.push({ id: "m-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date, type, value: v, note, src: "manuell" });
+    save();
+    formOpen = false;
+    listFilter = "all";
+    const f = el("jr-form"); if (f) f.innerHTML = "";
+    renderAll(false);
+    return true;
+  }
+  function renderRows() {
+    const r = el("jr-rows");
+    if (!r) return;
+    const all = J.entries.filter(e => info(e.type) && (listFilter === "all" || e.type === listFilter)).sort((a, b) => byDate(b, a));
+    if (!all.length) { r.innerHTML = `<p class="text-sm text-slate-500">Noch keine Einträge.</p>`; return; }
+    const shown = all.slice(0, listLimit);
+    r.innerHTML = `<div class="rounded-2xl border border-slate-800 bg-slate-900 px-4 md:px-5 py-1">` + shown.map(e => {
+      const t = info(e.type);
+      return `<div class="flex items-center gap-3 py-2 border-b border-slate-800 last:border-b-0 text-sm">
+        <span class="w-24 shrink-0 text-slate-400 tabular-nums">${dmyy(e.date)}</span>
+        <div class="min-w-0 flex-1"><span class="font-medium">${esc(t.label)}</span> <span class="tabular-nums">${fmt(e.type, e.value)} ${esc(t.time ? "min/100 m" : t.unit)}</span>
+          <span class="text-[11px] ${e.src === "garmin" ? "text-teal-400" : "text-slate-500"}">${e.src === "garmin" ? "Garmin" : "manuell"}</span>${e.note ? `<div class="text-xs text-slate-400 truncate">${esc(e.note)}</div>` : ""}</div>
+        <button type="button" data-jr-del="${esc(e.id)}" class="fd-btn" style="padding:0.125rem 0.5rem" aria-label="Eintrag löschen">✕</button></div>`;
+    }).join("") + `</div>` + (all.length > shown.length ? `<div class="pt-3"><button type="button" data-jr-more class="fd-btn">Mehr anzeigen (${all.length - shown.length} weitere)</button></div>` : "");
+  }
+  function delEntry(id) {
+    const e = J.entries.find(x => x.id === id);
+    if (!e || !info(e.type)) return;
+    if (!confirm("Eintrag löschen?\n" + info(e.type).label + ": " + fmt(e.type, e.value) + " am " + dmyy(e.date))) return;
+    J.entries = J.entries.filter(x => x.id !== id);
+    if (e.src === "garmin" && !J.tomb.includes(id)) J.tomb.push(id);
+    save();
+    renderAll(false);
+  }
+  function delCustom(cid) {
+    const c = J.customs.find(x => x.id === cid);
+    if (!c) return;
+    if (!confirm("Messgröße „" + c.name + "“ mit allen Einträgen entfernen?")) return;
+    J.customs = J.customs.filter(x => x.id !== cid);
+    J.entries = J.entries.filter(x => x.type !== "c:" + cid);
+    save();
+    renderAll(false);
+  }
+
+  function renderAll(reload) {
+    if (reload !== false) { load(); if (importGarmin()) save(); }
+    renderCharts(); renderHead(); renderForm(); renderRows();
+  }
+
+  // ---------- Oberflaeche in den Garmin-Tab einhaengen ----------
+  let uiReady = false;
+  function ensureUi() {
+    if (uiReady) return true;
+    const panel = el("garmin-tab-panel");
+    if (!panel) return false;
+    const sw = document.createElement("div");
+    sw.id = "jr-switch";
+    sw.className = "flex gap-1.5";
+    panel.insertBefore(sw, panel.firstChild);
+    const host = document.createElement("div");
+    host.id = "jr-host";
+    host.className = "hidden space-y-4";
+    host.innerHTML = `<div id="jr-charts"></div><div id="jr-head"></div><div id="jr-form" class="hidden"></div><div id="jr-rows"></div>`;
+    panel.appendChild(host);
+
+    sw.addEventListener("click", ev => {
+      const b = ev.target.closest("[data-jr-view]");
+      if (!b) return;
+      view = b.dataset.jrView;
+      applyView();
+    });
+    host.addEventListener("click", ev => {
+      const t = ev.target, q = s => t.closest ? t.closest(s) : null;
+      let b;
+      if ((b = q("[data-jr-range]"))) { range = b.dataset.jrRange; renderCharts(); }
+      else if ((b = q("[data-jr-ftp]"))) { if (!b.disabled) { ftpMode = b.dataset.jrFtp; renderCharts(); } }
+      else if (q("[data-jr-add]")) { formOpen = !formOpen; renderForm(); if (formOpen && el("jr-form") && el("jr-form").scrollIntoView) el("jr-form").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+      else if (q("[data-jr-cancel]")) { formOpen = false; renderForm(); }
+      else if (q("[data-jr-save]")) { doSave(); }
+      else if ((b = q("[data-jr-del]"))) { delEntry(b.dataset.jrDel); }
+      else if ((b = q("[data-jr-delcustom]"))) { delCustom(b.dataset.jrDelcustom); }
+      else if (q("[data-jr-more]")) { listLimit += 15; renderRows(); }
+    });
+    host.addEventListener("change", ev => {
+      const t = ev.target;
+      if (t.id === "jr-type") updateHint();
+      else if (t.matches && t.matches("[data-jr-filter]")) { listFilter = t.value; listLimit = 15; renderRows(); }
+    });
+    uiReady = true;
+    return true;
+  }
+  function applyView() {
+    if (!ensureUi()) return;
+    const perf = view === "perf";
+    const rng = el("ga-ranges"), hdr = rng ? rng.parentElement : null, body = el("ga-body"), host = el("jr-host"), sw = el("jr-switch");
+    if (hdr) hdr.classList.toggle("hidden", perf);
+    if (body) body.classList.toggle("hidden", perf);
+    if (host) host.classList.toggle("hidden", !perf);
+    if (sw) sw.innerHTML = [["train", "Training"], ["perf", "Leistung"]].map(v =>
+      `<button type="button" data-jr-view="${v[0]}" class="px-3.5 py-1.5 rounded-lg text-sm ${view === v[0] ? "bg-teal-600 text-white font-medium" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}">${v[1]}</button>`).join("");
+    if (perf) renderAll(true);
+  }
+
+  // Nach jedem renderView im Garmin-Tab den Umschalter und ggf. das Journal aktualisieren
+  const prevRenderView = renderView;
+  renderView = async function () {
+    await prevRenderView.apply(this, arguments);
+    if (activeTab === "body") applyView();
+  };
+})();
+</script>
+<!-- JOURNAL_V1_END -->
 </body>
 </html>
