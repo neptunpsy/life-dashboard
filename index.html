@@ -2026,9 +2026,13 @@
     function startMoney() {
       const tx = readLocal("fd_tx", []);
       if (!Array.isArray(tx) || !tx.length) return null;
+      const cfg = readLocal("fd_cfg", {}) || {};
+      const showTransfers = Boolean(cfg.showTransfers);
+      const accFilter = cfg.acc && cfg.acc !== "all" ? String(cfg.acc) : null;
       const best = {};
       for (const t of tx) {
         if (t == null || t.s == null || !t.d) continue;
+        if (accFilter && String(t.acc || "a0") !== accFilter) continue;
         const k = t.acc || "a0", b = best[k];
         if (!b || t.d > b.d || (t.d === b.d && (t.o || 0) < (b.o || 0))) best[k] = t;
       }
@@ -2043,9 +2047,10 @@
       let inc = 0, exp = 0;
       for (const t of tx) {
         if (!t || !t.d || t.d.slice(0, 7) !== ym) continue;
+        if (accFilter && String(t.acc || "a0") !== accFilter) continue;
         const parts = t.sp && t.sp.length ? t.sp.map(p => ({ a: p.a, cat: p.cat })) : [{ a: t.a, cat: t.cat }];
         for (const p of parts) {
-          if (p.cat === "Geldtransfer" || typeof p.a !== "number") continue;
+          if (!showTransfers && (p.cat === "Geldtransfer" || p.cat === "Transfer") || typeof p.a !== "number") continue;
           if (p.a > 0) inc += p.a; else exp -= p.a;
         }
       }
@@ -2141,7 +2146,8 @@
       return {
         t: avg(T), tmin: T.length ? Math.min(...T) : null, tmax: T.length ? Math.max(...T) : null,
         p: P.length ? Math.max(...P) : null, r: R.length ? R.reduce((x, y) => x + y, 0) : null,
-        w: avg(W), g: G.length ? Math.max(...G) : null, code: C.length ? Math.max(...C) : null
+        w: avg(W), g: G.length ? Math.max(...G) : null,
+        code: C.length ? (typeof window.wxPickRepresentativeCode === "function" ? window.wxPickRepresentativeCode(C) : Math.max(...C)) : null
       };
     }
     function wxDayAgg(date) {
@@ -4423,7 +4429,8 @@
         const tab = (typeof window.activeTab !== "undefined") ? window.activeTab : null;
         const app = document.getElementById("app") || document.querySelector("main");
         if (tab === "insights" && typeof window.renderInsights === "function" && app) {
-          return window.renderInsights(app);
+          window.renderInsights(app);
+          return;
         }
         return origRenderView.apply(this, arguments);
       } catch (err) {
