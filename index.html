@@ -1288,8 +1288,8 @@
 
     function gParseNum(raw) {
       if (raw == null) return null;
-      const s = String(raw).trim().replace(",", ".");
-      if (!s || s === "--" || s === "-" || s === "–") return null;
+      const s = String(raw).trim().replace(",", ".").replace(/\s*\*$/, "");
+      if (!/^-?\d+(?:\.\d+)?$/.test(s)) return null;
       const n = parseFloat(s);
       return Number.isFinite(n) ? n : null;
     }
@@ -1407,13 +1407,12 @@
           if (!l) return false;
           if (/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(l)) return false;
           if (/^Seite\s+\d+\/\d+/i.test(l)) return false;
-          if (/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(l)) return false;
           if (/^[12]\.\s*Semester\s+\d{4}\s*\/\s*\d{2,4}/i.test(l)) return false;
           if (/^Zeugnisnoten\s*-/i.test(l)) return false;
           return true;
         });
 
-      const courseHeaderRe = /^([A-Z]{2,6}-[A-Z0-9]+-[A-Za-z]+(?:\s*\([^)]+\))?)$/;
+      const courseHeaderRe = /^([A-Z]{2,6}-[A-Za-z0-9]+-[A-Za-z]+(?:\s*\([^)]+\))?)$/;
       const dateRe = /^(\d{1,2}\.\d{1,2}\.\d{4})$/;
       const ignoreHeaders = new Set([
         "Kurs", "Notendurchschnitt", "Bestätigt", "Prüfungsgruppe",
@@ -1430,9 +1429,11 @@
         const mCourse = courseHeaderRe.exec(line);
         if (mCourse) {
           const code = mCourse[1].trim();
-          const nextName = cleanedLines[i + 1] || code;
+          let nameIdx = i + 1;
+          while (nameIdx < Math.min(i + 4, cleanedLines.length) && (gParseNum(cleanedLines[nameIdx]) !== null || /^(--|Klassenschnitt|Bestätigt)/i.test(cleanedLines[nameIdx]))) nameIdx++;
+          const nextName = cleanedLines[nameIdx] || code;
           if (/^(FF\s+|FK[A-Z]+|LSN-)/i.test(code) || /^FF\s+/i.test(nextName)) {
-            i += 2;
+            i = nameIdx + 1;
             continue;
           }
           const slug = code.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || ("s-" + subjects.length);
@@ -1444,7 +1445,7 @@
             exams: []
           };
           subjects.push(curSub);
-          i += 2;
+          i = nameIdx + 1;
           continue;
         }
 
@@ -1454,6 +1455,8 @@
         }
 
         if (/^Aktueller Durchschnitt:/i.test(line)) {
+          const inl = /^Aktueller Durchschnitt:\s*(\S.*)$/i.exec(line);
+          if (inl) { const v = gParseNum(inl[1]); if (v != null) curSub.reportedAvg = v; i++; continue; }
           const avgVal = gParseNum(cleanedLines[i + 1]);
           if (avgVal != null) curSub.reportedAvg = avgVal;
           i += 2;
@@ -1472,6 +1475,7 @@
               dateRe.test(tLine) ||
               /^Aktueller Durchschnitt:/i.test(tLine) ||
               ignoreHeaders.has(tLine) ||
+              tLine === "--" || tLine === "-" ||
               gParseNum(tLine) !== null
             ) {
               break;
@@ -1561,37 +1565,50 @@
       const pdfjs = await gEnsurePdfJs();
       const buf = await file.arrayBuffer();
       const doc = await pdfjs.getDocument({ data: buf }).promise;
-      const pages = [];
+      const DATE = /^\d{1,2}\.\d{1,2}\.\d{4}$/;
+      const out = [];
       for (let p = 1; p <= doc.numPages; p++) {
         const page = await doc.getPage(p);
         const content = await page.getTextContent();
-        const items = [...content.items].sort((a, b) => {
-          const ay = a.transform ? a.transform[5] : 0;
-          const by = b.transform ? b.transform[5] : 0;
-          if (Math.abs(by - ay) > 3) return by - ay;
-          const ax = a.transform ? a.transform[4] : 0;
-          const bx = b.transform ? b.transform[4] : 0;
-          return ax - bx;
-        });
-        let lastY = null;
-        let line = "";
-        const lines = [];
-        for (const it of items) {
-          const str = String(it.str || "").trim();
-          if (!str) continue;
-          const y = it.transform ? it.transform[5] : 0;
-          if (lastY !== null && Math.abs(y - lastY) > 4) {
-            if (line.trim()) lines.push(line.trim());
-            line = str;
-          } else {
-            line += (line ? " " : "") + str;
+        const its = content.items
+          .map(it => ({ s: String(it.str || "").replace(/[\u0000-\u001f]/g, " ").trim(), x: it.transform ? it.transform[4] : 0, y: it.transform ? it.transform[5] : 0 }))
+          .filter(i => i.s);
+        // Spaltenpositionen aus der Kopfzeile "Datum | Thema | Bewertung | Gewichtung | Klassenschnitt"
+        const hx = name => { const h = its.find(i => i.s === name || (name === "Klassenschnitt" && i.s.startsWith("Klassenschnit"))); return h ? h.x : null; };
+        const cx = { d: hx("Datum"), t: hx("Thema"), g: hx("Bewertung"), w: hx("Gewichtung"), k: hx("Klassenschnitt") };
+        const haveCols = Object.values(cx).every(v => v != null);
+        const TOL = 6, used = new Set(), entries = [];
+        if (haveCols) {
+          const dates = its.filter(i => DATE.test(i.s) && i.x >= cx.d - TOL && i.x < cx.t - TOL);
+          const rows = dates.map(d => ({ d, y: d.y, title: [], g: [], w: [], k: [] }));
+          for (const it of its) {
+            if (it.x < cx.t - TOL || DATE.test(it.s) && it.x < cx.t - TOL) continue;
+            let best = null, bd = Infinity;
+            for (const r of rows) { const dy = Math.abs(r.y - it.y); if (dy < bd) { bd = dy; best = r; } }
+            if (!best || bd > 7) continue;
+            const col = it.x < cx.g - TOL ? "title" : it.x < cx.w - TOL ? "g" : it.x < cx.k - TOL ? "w" : "k";
+            best[col].push(it); used.add(it);
           }
-          lastY = y;
+          for (const r of rows) {
+            used.add(r.d);
+            const join = (l, sortY) => l.slice().sort(sortY ? (a, b) => b.y - a.y || a.x - b.x : (a, b) => a.x - b.x).map(i => i.s).join(" ").trim();
+            entries.push({ y: r.y, lines: [r.d.s, join(r.title, true) || "Prüfung", join(r.g) || "--", join(r.w) || "1", join(r.k) || "--"] });
+          }
         }
-        if (line.trim()) lines.push(line.trim());
-        pages.push(lines.join("\n"));
+        // Alles andere (Kurskopf, "Aktueller Durchschnitt", ...) zeilenweise wie bisher
+        const rest = its.filter(i => !used.has(i)).sort((a, b) => Math.abs(b.y - a.y) > 3 ? b.y - a.y : a.x - b.x);
+        let lastY = null, line = "";
+        const flush = y => { const t = line.trim(); if (t && !t.includes("@")) entries.push({ y, lines: [t] }); };
+        for (const it of rest) {
+          if (lastY !== null && Math.abs(it.y - lastY) > 4) { flush(lastY); line = it.s; }
+          else line += (line ? " " : "") + it.s;
+          lastY = it.y;
+        }
+        if (line) flush(lastY);
+        entries.sort((a, b) => b.y - a.y);
+        out.push(entries.flatMap(e => e.lines).join("\n"));
       }
-      return pages.join("\n");
+      return out.join("\n");
     }
 
     async function gHandlePdfUpload(inputEl) {
