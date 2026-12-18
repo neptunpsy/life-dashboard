@@ -1993,7 +1993,7 @@
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
           ${big("Bereitschaft", rd ? rd.score : null, rd ? rd.text + (rd.capped ? " (begrenzt)" : "") : "Zu wenig Daten", stScoreCls(rd ? rd.score : null))}
           ${big("Erholung", s.rec ? s.rec.score : null, "im Vergleich zu deinem Normalwert", stScoreCls(s.rec ? s.rec.score : null))}
-          ${big("Belastung", s.ls.score, "Letzte 7 Tage: Load " + stFmt(s.ls.sum7) + ", 50 = normale Woche")}
+          ${big("Belastung", s.ls.score, "Letzte 7 Tage: Load " + stFmt(s.ls.sum7) + (s.rhythm && s.rhythm.aktiv ? ", " + s.rhythm.label + " (" + s.rhythm.art + ")" : ""))}
           ${big("Disziplin", dz ? dz.score : null, dz && dz.streak != null ? dz.streak + " Wochen in Folge Ziel erreicht" : "letzte Wochen")}
         </div>
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -2651,22 +2651,28 @@
     function dayLoad(p, d) { return p.loadByDay.get(d) || 0; }
     function loadsBack(p, end, n) { const o = []; for (let i = n - 1; i >= 0; i--) o.push(dayLoad(p, addDays(end, -i))); return o; }
 
-    // Load-Kennzahlen zum letzten Datum: Woche, Akut/Chronisch, Load-Score (0-100; 50 = normale Woche)
+    // Load-Kennzahlen zum letzten Datum: Woche, Akut/Chronisch (auf den 3+1-Rhythmus bereinigt), Load-Score (0-100; 50 = erwartete Belastung im Rhythmus)
     function loadStats(p, last, first) {
       const a7 = loadsBack(p, last, 7), a28 = loadsBack(p, last, 28);
       const sum7 = a7.reduce((x, y) => x + y, 0);
       const m7 = sum7 / 7, m28 = a28.reduce((x, y) => x + y, 0) / 28;
       const span = Math.round((Date.parse(last + "T00:00:00Z") - Date.parse(first + "T00:00:00Z")) / DAY) + 1;
-      const acwr = (span >= 28 && m28 > 0) ? m7 / m28 : null;
-      const weeks = [];
-      for (let k = 1; k <= 8; k++) {
-        const end = addDays(last, -7 * k);
-        if (addDays(end, -6) < first) break;
-        weeks.push(loadsBack(p, end, 7).reduce((x, y) => x + y, 0));
+      // erwartete Belastung gemaess Rhythmus: 1 = Belastungswoche, ERHOLUNG_FAKTOR = Erholungswoche
+      const fx = n => { let s = 0; for (let i = 0; i < n; i++) s += rhythmFaktor(addDays(last, -i)); return s / n; };
+      const f7 = fx(7), f28 = fx(28);
+      const acwrRaw = (span >= 28 && m28 > 0) ? m7 / m28 : null;
+      const acwr = acwrRaw == null ? null : acwrRaw / (f7 / f28);
+      // Referenz: Schnitt der letzten abgeschlossenen BELASTUNGSwochen (Erholungswochen zaehlen nicht)
+      const curMon = isoWeek(last).key, refs = [];
+      for (let k = 1; k <= 12 && refs.length < 6; k++) {
+        const mon = addDays(curMon, -7 * k);
+        if (mon < first) break;
+        if (rhythmInfo(mon).erholung) continue;
+        refs.push(loadsBack(p, addDays(mon, 6), 7).reduce((x, y) => x + y, 0));
       }
-      const base = weeks.length >= 2 ? avg(weeks) : null;
-      const score = (base && base > 0) ? clamp(Math.round(50 * sum7 / base), 0, 100) : null;
-      return { sum7, acwr, score };
+      const base = refs.length >= 2 ? avg(refs) : null;
+      const score = (base && base > 0) ? clamp(Math.round(50 * sum7 / (base * f7)), 0, 100) : null;
+      return { sum7, acwr, acwrRaw, score, f7 };
     }
 
     // Erholung (0-100): jeder Wert gegen die eigene Baseline der letzten 28 Tage
@@ -2904,7 +2910,7 @@
       }
       if (ls && ls.acwr != null) {
         evaluated++;
-        if (ls.acwr > 1.3) add(ls.acwr > 1.5 ? 2 : 1, "Akut/Chronisch-Verhältnis bei " + fmtDe(ls.acwr, 2) + ": Du trainierst deutlich mehr als sonst.");
+        if (ls.acwr > 1.3) add(ls.acwr > 1.5 ? 2 : 1, "Akut/Chronisch-Verhältnis bei " + fmtDe(ls.acwr, 2) + ": Du trainierst deutlich mehr als im Rhythmus geplant.");
       }
       const rr = nums(recs(p).slice(Math.max(0, ti - 2), ti + 1).map(r => r && r.score));
       if (rr.length >= 2) {
@@ -3011,13 +3017,14 @@
       const ausn = readLocal("training_ausnahme", {}) || {};
       const cur = isoWeek(today).key, firstMon = mondayOnOrAfter(PLAN_AB);
       const curRow = weekRow(p, cur);
-      curRow.ausn = !!ausn[cur];
+      curRow.auto = rhythmInfo(cur).erholung && !ausn[cur];
+      curRow.ausn = !!ausn[cur] || rhythmInfo(cur).erholung;
       const cand = [], ausnWeeks = [];
       if (curRow.erf >= 1 && !curRow.ausn) cand.push(curRow);          // laufende Woche zaehlt erst, wenn das Ziel erreicht ist
       for (let k = 1; k <= 12; k++) {
         const mon = addDays(cur, -7 * k);
         if (mon < firstMon) break;
-        if (ausn[mon]) { ausnWeeks.push({ mon, kw: isoWeek(mon).kw }); continue; }
+        if (ausn[mon] || rhythmInfo(mon).erholung) { ausnWeeks.push({ mon, kw: isoWeek(mon).kw, auto: !ausn[mon] }); continue; }
         cand.push(weekRow(p, mon));
       }
       const weeks = cand.slice(0, WOCHEN_GEWICHT.length);
@@ -3081,9 +3088,14 @@
       const chips = parts => parts.map(x => `<span class="px-2 py-0.5 rounded-full text-xs ${x.c >= x.z ? "bg-emerald-500/15 text-emerald-300" : "bg-slate-800 text-slate-300"}">${x.n} ${x.c}/${x.z}</span>`).join("");
       const ausBtn = (mon, on) => `<button type="button" data-ausn="${esc(encodeURIComponent(mon))}" class="text-xs text-slate-400 hover:text-slate-200 underline shrink-0">${on ? "Ausnahme zurücknehmen" : "Ausnahmewoche"}</button>`;
       const row = (title, body, btn) => `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3 space-y-2"><div class="flex items-center justify-between gap-2"><span class="text-sm">${title}</span>${btn}</div><div class="flex flex-wrap gap-1.5">${body}</div></div>`;
-      const curHtml = row("Diese Woche (KW " + dz.cur.kw + ")", dz.cur.ausn ? `<span class="text-xs text-slate-400">Ausnahmewoche, wird nicht bewertet.</span>` : chips(dz.cur.parts), ausBtn(dz.cur.mon, dz.cur.ausn));
-      const pastHtml = dz.weeks.filter(w => w !== dz.cur).map(w => row("KW " + w.kw + " (ab " + dmy(w.mon) + ")", chips(w.parts), ausBtn(w.mon, false))).join("");
-      const ausHtml = dz.ausnWeeks.map(w => row("KW " + w.kw + " (ab " + dmy(w.mon) + ")", `<span class="text-xs text-slate-400">Ausnahmewoche, nicht bewertet.</span>`, ausBtn(w.mon, true))).join("");
+      const curHtml = row("Diese Woche (KW " + dz.cur.kw + (rhythmInfo(dz.cur.mon).aktiv ? ", " + rhythmInfo(dz.cur.mon).label : "") + ")",
+        dz.cur.auto ? `<span class="text-xs text-slate-400">Erholungswoche im 3+1-Rhythmus, wird nicht bewertet.</span>`
+          : dz.cur.ausn ? `<span class="text-xs text-slate-400">Ausnahmewoche, wird nicht bewertet.</span>` : chips(dz.cur.parts),
+        dz.cur.auto ? "" : ausBtn(dz.cur.mon, dz.cur.ausn));
+      const pastHtml = dz.weeks.filter(w => w !== dz.cur).map(w => row("KW " + w.kw + " (ab " + dmy(w.mon) + (rhythmInfo(w.mon).aktiv ? ", " + rhythmInfo(w.mon).label : "") + ")", chips(w.parts), ausBtn(w.mon, false))).join("");
+      const ausHtml = dz.ausnWeeks.map(w => row("KW " + w.kw + " (ab " + dmy(w.mon) + (rhythmInfo(w.mon).aktiv ? ", " + rhythmInfo(w.mon).label : "") + ")",
+        w.auto ? `<span class="text-xs text-slate-400">Erholungswoche (3+1), nicht bewertet.</span>` : `<span class="text-xs text-slate-400">Ausnahmewoche, nicht bewertet.</span>`,
+        w.auto ? "" : ausBtn(w.mon, true))).join("");
       const hint = dz.nWeeks === 0 ? note("Noch keine abgeschlossene Woche seit Planstart. Die erste volle Woche beginnt am " + dmyy(dz.firstMon) + ".") : "";
       const rows = dz.pending.map(feelRow).join("");
       const inner = `<div class="flex items-end gap-3"><div class="text-4xl font-semibold tabular-nums">${dz.score != null ? dz.score : "n/a"}</div><div class="pb-1 text-xs text-slate-400">letzte 4 Wochen seit Planstart ${dmyy(PLAN_AB)}</div></div>${hint}
@@ -3139,12 +3151,31 @@
         const mm = readLocal("mood", {}) || {};
         const mood = moodScore(mm[today]) != null ? moodScore(mm[today]) : moodScore(mm[t.datum]);
         const rec = recs(p)[ti], rd = readiness(rec, fs, mood, warn);
-        const dz = disziplin(p, typeof planEvents === "function" ? planEvents() : [], today);
-        return { t, rec, rd, warn, ls, dz };
+        const dz = disziplin(p, [], today);
+        return { t, rec, rd, warn, ls, dz, rhythm: rhythmInfo(today) };
       } catch (e) { console.error("Garmin-Zusammenfassung:", e); return null; }
     };
     // GARMIN_START_SUMMARY_END
     // GARMIN_SCORES_END
+
+    // RHYTHMUS_START
+    // ---------- 3+1-Rhythmus: drei Belastungswochen, dann eine Erholungswoche ----------
+    const RHYTHMUS_ANKER = "2026-12-14";   // Montag von Woche 1 in Block B2 (der 17.12.2026 liegt in B2 W1)
+    const RHYTHMUS_BLOCK_ANKER = 2;        // Blocknummer am Anker
+    const RHYTHMUS_AB = "2026-11-16";      // ab diesem Montag (B1 W1) gilt der Rhythmus, davor zaehlt jede Woche normal
+    const ERHOLUNG_FAKTOR = 0.6;           // erwartete Belastung einer Erholungswoche im Vergleich zu einer Belastungswoche
+
+    function rhythmInfo(d) {
+      const mon = isoWeek(d).key;
+      if (mon < RHYTHMUS_AB) return { aktiv: false, erholung: false, label: "", art: "", w: 0, block: 0 };
+      const idx = Math.round((Date.parse(mon + "T00:00:00Z") - Date.parse(RHYTHMUS_ANKER + "T00:00:00Z")) / (7 * DAY));
+      const pos = ((idx % 4) + 4) % 4;
+      const block = RHYTHMUS_BLOCK_ANKER + Math.floor(idx / 4);
+      return { aktiv: true, erholung: pos === 3, w: pos + 1, block, label: "B" + block + " W" + (pos + 1), art: pos === 3 ? "Erholungswoche" : "Belastungswoche" };
+    }
+    function rhythmText(d) { const r = rhythmInfo(d); return r.aktiv ? r.label + ", " + r.art : "kein Rhythmus"; }
+    function rhythmFaktor(d) { return rhythmInfo(d).erholung ? ERHOLUNG_FAKTOR : 1; }
+    // RHYTHMUS_END
 
     // ---------- Seite aufbauen ----------
     function render(p) {
@@ -3167,7 +3198,7 @@
       let sl0 = days.findIndex(d => d.datum >= start);
       if (sl0 < 0) sl0 = days.length;
       const sl = days.slice(sl0), labels = sl.map(d => dmy(d.datum));
-      meta.textContent = "Stand " + stamp(p.body.erzeugt) + ", " + rangeLabel();
+      meta.textContent = "Stand " + stamp(p.body.erzeugt) + ", " + rangeLabel() + ", " + rhythmText(last);
 
       // --- Heute ---
       const ti = pickToday(days), t = days[ti];
@@ -3181,7 +3212,7 @@
         const recCls = rec ? (rec.score >= 67 ? "text-emerald-400" : rec.score < 40 ? "text-amber-400" : "text-slate-100") : "text-slate-500";
         const acwrTxt = ls.acwr == null ? "" : `, Akut/Chronisch ${fmtDe(ls.acwr, 2)} (${ls.acwr > 1.3 ? "hoch" : ls.acwr < 0.8 ? "niedrig" : "ok"})`;
         const recTip = rec ? ("Erholung aus " + rec.parts.join(", ") + (rAvg != null ? ", Ø 7 Tage " + Math.round(rAvg) : "")) : "Zu wenig Daten (mind. 2 Werte und 14 Tage Verlauf).";
-        const loadTip = `Letzte 7 Tage: Load ${fmtInt(ls.sum7)}${acwrTxt}. 50 = normale Woche.`;
+        const loadTip = `Letzte 7 Tage: Load ${fmtInt(ls.sum7)}${acwrTxt}. 50 = erwartete Belastung im 3+1-Rhythmus; Akut/Chronisch ist auf den Rhythmus bereinigt (1,00 = wie geplant). Heute: ${rhythmText(last)}.`;
         const hero = `<div class="grid grid-cols-2 gap-2">
           <div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
             <div class="flex items-center justify-between gap-2"><span class="text-xs text-slate-400">Erholung</span>${gaInfoBtn(recTip)}</div>
@@ -3213,10 +3244,10 @@
       // --- Belastung (Wochen) ---
       const lStart = rangeSpec === "all" ? first : addDays(last, -(Math.max(Number(rangeSpec), 56) - 1));
       const weeks = weekBuckets(p, lStart < first ? first : lStart, last);
-      const weekAvg = avg((weeks.length > 2 ? weeks.slice(0, -1) : weeks).map(w => w.load));
+      const weekAvg = avg((weeks.length > 2 ? weeks.slice(0, -1) : weeks).filter(w => !rhythmInfo(w.key).erholung).map(w => w.load));
       const loadHas = p.acts.length > 0;
       const acwrPill = ls.acwr == null ? "" : `<span class="text-xs px-2 py-0.5 rounded-full border ${ls.acwr > 1.3 ? "border-amber-500/50 text-amber-300" : ls.acwr < 0.8 ? "border-slate-600 text-slate-300" : "border-teal-700/60 text-teal-300"}">Akut/Chronisch ${fmtDe(ls.acwr, 2)}</span>`;
-      const loadCard = card("Belastung pro Woche", "Garmin-Load; fehlt er, wird er aus Zonen oder Dauer geschätzt (Tooltip zeigt den Anteil).", loadHas ? chartBox("ga-load") : note("Keine Aktivitäten vorhanden."), acwrPill);
+      const loadCard = card("Belastung pro Woche", "Garmin-Load pro Woche. Orange = Belastungswoche, grün = Erholungswoche im 3+1-Rhythmus. Fehlt der Garmin-Wert, wird er aus Zonen oder Dauer geschätzt.", loadHas ? chartBox("ga-load") : note("Keine Aktivitäten vorhanden."), acwrPill);
 
       // --- Erholung (Verlauf) ---
       const R = recs(p).map(r => r ? r.score : null);
@@ -3262,10 +3293,10 @@
       // --- Diagramme zeichnen ---
       if (loadHas) {
         mk("ga-load", { type: "bar", data: { labels: weeks.map(w => "KW " + w.kw), datasets: [
-          { type: "bar", label: "Load", data: weeks.map(w => Math.round(w.load)), backgroundColor: "#c2603a", borderRadius: 3 },
-          goal("Ø Woche", weeks.length, weekAvg != null ? Math.round(weekAvg) : null)
+          { type: "bar", label: "Load", data: weeks.map(w => Math.round(w.load)), backgroundColor: weeks.map(w => rhythmInfo(w.key).erholung ? "#0f766e" : "#c2603a"), borderRadius: 3 },
+          goal("Ø Belastungswoche", weeks.length, weekAvg != null ? Math.round(weekAvg) : null)
         ] }, options: opts(axes({ beginAtZero: true }), true, { tooltip: { callbacks: {
-          title: it => "Woche ab " + dmyy(weeks[it[0].dataIndex].key),
+          title: it => "Woche ab " + dmyy(weeks[it[0].dataIndex].key) + (rhythmInfo(weeks[it[0].dataIndex].key).aktiv ? ", " + rhythmInfo(weeks[it[0].dataIndex].key).label + " (" + rhythmInfo(weeks[it[0].dataIndex].key).art + ")" : ""),
           afterLabel: c => { const w = weeks[c.dataIndex]; return c.datasetIndex === 0 ? [w.n + " Einheiten, " + dur(w.min), w.est > 0 ? "davon geschätzt: " + Math.round(w.est) : ""].filter(Boolean) : ""; }
         } } }) });
       }
@@ -3375,12 +3406,14 @@
       const avgSleep = sleepVals.length ? fmtDe(avg(sleepVals), 1) + " h" : "–";
       const avgHrv = hrvVals.length ? Math.round(avg(hrvVals)) + " ms" : "–";
 
-      const gr = loadGrades();
-      const sAvgs = (gr.subjects || []).map(s => wAvg(s.grades, g => g.val, g => g.w)).filter(v => v != null);
-      const grAvg = sAvgs.length ? (sAvgs.reduce((a, b) => a + b, 0) / sAvgs.length).toFixed(2).replace(".", ",") : "–";
+      const gd = gData();
+      const gr = gd;
+      const sAvgs = (gd.subjects || []).map(gAvg).filter(v => v != null);
+      const grAvg = sAvgs.length ? gFmt(sAvgs.reduce((a, b) => a + b, 0) / sAvgs.length) : "–";
 
-      const mSum = moneyModule && typeof moneyModule.getSummary === "function" ? moneyModule.getSummary() : null;
-      const netStr = mSum ? (mSum.net >= 0 ? "+" : "") + "CHF " + mSum.net.toFixed(2) : "–";
+      const mm = typeof startMoney === "function" ? startMoney() : null;
+      const net = mm ? mm.inc - mm.exp : null;
+      const netStr = net != null ? (net >= 0 ? "+" : "−") + "CHF " + Math.abs(net).toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "–";
 
       app.innerHTML = `
         <div class="space-y-6">
@@ -3398,7 +3431,7 @@
             <div class="fd-card">
               <div class="fd-lbl">Finanzen Netto</div>
               <div class="fd-val">${netStr}</div>
-              <p class="text-xs text-slate-400 mt-1">Aktueller Zeitraum</p>
+              <p class="text-xs text-slate-400 mt-1">Einnahmen minus Ausgaben im Monat</p>
             </div>
           </div>
           <div class="fd-card space-y-2">
