@@ -1,6 +1,6 @@
 """
 Garmin -> Supabase (user_state, module_key="body"). Laeuft auf deinem PC, weil Garmin Logins von Cloud-Servern oft sperrt.
-Braucht garmin_export.py im selben Ordner (Login, Aktivitaeten und Zonen kommen von dort).
+Braucht garmin_export.py im selben Ordner (Login, Aktivitaeten, Zonen und Messwerte kommen von dort).
 
 Installation:  py -m pip install garminconnect requests
 Start:         py garmin_sync.py                      (holt nur die letzten Tage, dauert ca. 30 Sekunden)
@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 
 import requests
 
-from garmin_export import anmelden, aktivitaeten, sicher
+from garmin_export import anmelden, aktivitaeten, sicher, messwerte
 
 # ---------------- EINSTELLUNGEN ----------------
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://fzeqivpipppvpmgiatwq.supabase.co")
@@ -25,6 +25,10 @@ PASSWORD = os.environ.get("APP_PASSWORD", "HIER_DEIN_PASSWORT")
 TAGE_VOLL = 84      # bei --voll oder beim ersten Mal
 TAGE_NEU = 5        # sonst nur die letzten Tage neu holen
 BEHALTEN_TAGE = 365 # aeltere Daten werden aus der Cloud entfernt
+MESSWERTE_TAGE_VOLL = 365  # Gewicht, VO2max, FTP, Schwellenpuls: Rueckblick beim ersten Mal / bei --voll
+MESSWERTE_TAGE_NEU = 14    # im laufenden Sync nur die letzten Tage
+MESSWERTE_BEHALTEN_TAGE = 3 * 365
+NUR_AENDERUNGEN = ("ftp", "vo2_run", "vo2_bike", "lthr")  # hier zaehlt nur, wann sich der Wert aendert
 # -----------------------------------------------
 
 
@@ -74,7 +78,25 @@ def taeglich(api, tag):
     }
 
 
-def zusammenfuehren(alt, tage_neu, akt_neu, start, heute):
+def messwerte_zusammenfuehren(alt, neu, heute):
+    """Neue Messwerte ergaenzen die alten (gleicher Tag und Typ: neu gewinnt).
+    FTP, VO2max und Schwellenpuls werden nur bei Aenderung behalten, sonst entstuende jeden Tag ein gleicher Punkt."""
+    m = {(x["datum"], x["typ"]): x for x in alt}
+    for x in neu:
+        m[(x["datum"], x["typ"])] = x
+    grenze = (heute - timedelta(days=MESSWERTE_BEHALTEN_TAGE)).isoformat()
+    out, letzter = [], {}
+    for x in sorted(m.values(), key=lambda x: (x["typ"], x["datum"])):
+        if x["datum"] < grenze:
+            continue
+        if x["typ"] in NUR_AENDERUNGEN and letzter.get(x["typ"]) == x["wert"]:
+            continue
+        letzter[x["typ"]] = x["wert"]
+        out.append(x)
+    return sorted(out, key=lambda x: (x["datum"], x["typ"]))
+
+
+def zusammenfuehren(alt, tage_neu, akt_neu, start, heute, mess_neu=None):
     """Neue Werte ueberschreiben alte, fehlende (None) Werte behalten den alten Stand."""
     t = {x["datum"]: x for x in alt.get("taeglich", [])}
     for x in tage_neu:
@@ -87,6 +109,7 @@ def zusammenfuehren(alt, tage_neu, akt_neu, start, heute):
         "erzeugt": datetime.now().isoformat(timespec="minutes"),
         "taeglich": taeglich_neu,
         "aktivitaeten": sorted(akt, key=lambda a: a["datum"]),
+        "messwerte": messwerte_zusammenfuehren(alt.get("messwerte", []), mess_neu or [], heute),
     }
 
 
@@ -99,16 +122,25 @@ def main():
         print(f"OK: {len(data['taeglich'])} Tage, {len(data['aktivitaeten'])} Aktivitaeten hochgeladen.")
         return
     alt = sb_get(jwt, uid) or {"taeglich": [], "aktivitaeten": []}
-    tage = TAGE_VOLL if ("--voll" in args or not alt["taeglich"]) else TAGE_NEU
+    voll = "--voll" in args or not alt["taeglich"]
+    tage = TAGE_VOLL if voll else TAGE_NEU
     heute = date.today()
     start = heute - timedelta(days=tage)
     api = anmelden()
     print(f"Hole {tage} Tage von Garmin ...")
     akt_neu = aktivitaeten(api, start, heute)
     tage_neu = [taeglich(api, heute - timedelta(days=i)) for i in range(tage, -1, -1)]
-    daten = zusammenfuehren(alt, tage_neu, akt_neu, start, heute)
+    # Messwerte: beim ersten Mal (noch kein Eintrag "messwerte") oder bei --voll mit langem Rueckblick, sonst nur die letzten Tage
+    mtage = MESSWERTE_TAGE_VOLL if (voll or "messwerte" not in alt) else MESSWERTE_TAGE_NEU
+    try:
+        mess_neu = messwerte(api, heute, mtage)
+    except Exception as e:
+        print("  Hinweis: Messwerte uebersprungen ->", str(e)[:80])
+        mess_neu = []
+    daten = zusammenfuehren(alt, tage_neu, akt_neu, start, heute, mess_neu)
     sb_put(jwt, uid, daten)
-    print(f"OK: {len(daten['taeglich'])} Tage, {len(daten['aktivitaeten'])} Aktivitaeten in Supabase.")
+    print(f"OK: {len(daten['taeglich'])} Tage, {len(daten['aktivitaeten'])} Aktivitaeten, "
+          f"{len(daten['messwerte'])} Messwerte in Supabase.")
 
 
 if __name__ == "__main__":
