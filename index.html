@@ -2047,7 +2047,7 @@
           ${small("Schlaf", t.schlaf_h != null ? stFmt(t.schlaf_h, 1) : "–", " h", t.schlaf_score != null ? "Garmin-Score " + t.schlaf_score : "")}
           ${small("HRV", t.hrv != null ? stFmt(t.hrv) : "–", " ms", "")}
           ${small("Ruhepuls", t.ruhepuls != null ? stFmt(t.ruhepuls) : "–", " bpm", "")}
-          ${small("Schritte", t.schritte != null ? stFmt(t.schritte) : "–", "", t.schritte != null ? Math.round(t.schritte / 10000 * 100) + " % vom Ziel" : "")}
+          ${small("Schritte", t.schritte != null ? stFmt(t.schritte) : "–", "", t.schritte != null ? Math.round(t.schritte / getSettings().schritteZiel * 100) + " % vom Ziel" : "")}
         </div>
       </div>`;
     }
@@ -2286,6 +2286,7 @@
       const app = document.getElementById("app");
       if (activeTab !== "start") return;
       app.innerHTML = `<div class="space-y-4">
+        ${startStatusBar()}
         ${startGarminCard()}
         ${moodStartCard()}
         ${startWeatherCard()}
@@ -2366,9 +2367,166 @@
               ${authMessage ? `<p class="text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-lg p-3">${escHtml(authMessage)}</p>` : ""}
             </div>
           </div>
+          ${settingsCard()}
         `;
       }
     }
+
+    // EINSTELLUNGEN_START
+    // ---------- Einstellungen (in der Cloud gespeichert, Modul "settings") ----------
+    const SETTINGS_DEFAULTS = {
+      schlafZiel: 8, schritteZiel: 10000, minDauer: 20,
+      wochenziel: { bike: 2, run: 2, swim: 0, other: 0 },
+      planAb: "2026-11-26",
+      rhythmusAn: true, rhythmusAnker: "2026-12-14", rhythmusBlock: 2, rhythmusAb: "2026-11-16", erholungProzent: 60
+    };
+    let settingsMessage = "";
+
+    function getSettings() {
+      const s = readLocal("settings", null) || {};
+      return Object.assign({}, SETTINGS_DEFAULTS, s, { wochenziel: Object.assign({}, SETTINGS_DEFAULTS.wochenziel, s.wochenziel || {}) });
+    }
+    function stIsDate(v) {
+      return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + "T00:00:00Z")) && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
+    }
+    function stMondayOf(v) {
+      const d = new Date(v + "T00:00:00Z");
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+      return d.toISOString().slice(0, 10);
+    }
+
+    function settingsCard() {
+      const s = getSettings();
+      const num = (id, label, val, attrs, hint) => `<label class="block text-sm"><span class="block text-slate-400 mb-1">${label}</span>
+        <input id="${id}" type="number" value="${val}" ${attrs || ""} class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
+        ${hint ? `<span class="block text-[11px] text-slate-500 mt-1">${hint}</span>` : ""}</label>`;
+      const date = (id, label, val, hint) => `<label class="block text-sm"><span class="block text-slate-400 mb-1">${label}</span>
+        <input id="${id}" type="date" value="${val}" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
+        ${hint ? `<span class="block text-[11px] text-slate-500 mt-1">${hint}</span>` : ""}</label>`;
+      let plan = "";
+      if (typeof window.gaRhythmPlan === "function") {
+        const rows = window.gaRhythmPlan(calKey(new Date()), 6);
+        plan = rows.some(r => r.aktiv)
+          ? `<div class="text-xs text-slate-400 space-y-0.5"><p class="text-slate-300">Vorschau der nächsten Wochen</p>${rows.map(r => `<p>Woche ab ${r.mon.slice(8, 10)}.${r.mon.slice(5, 7)}.: ${r.aktiv ? r.label + ", " + r.art : "kein Rhythmus"}</p>`).join("")}</div>`
+          : `<p class="text-xs text-slate-400">Der Rhythmus ist ausgeschaltet.</p>`;
+      }
+      return `<div class="max-w-4xl mt-6 rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-5">
+        <div><h2 class="text-base font-semibold">3. Einstellungen</h2>
+          <p class="text-xs text-slate-400 mt-1">Ziele und Rhythmus. Werden in der Cloud gespeichert und gelten überall im Dashboard.</p></div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          ${num("st-schlaf", "Schlafziel (Stunden)", s.schlafZiel, 'step="0.5" min="5" max="12"')}
+          ${num("st-schritte", "Schrittziel pro Tag", s.schritteZiel, 'step="500" min="1000" max="40000"')}
+          ${num("st-mindauer", "Mindestdauer einer Einheit (Min)", s.minDauer, 'step="5" min="5" max="120"', "Kürzere Einheiten zählen nicht.")}
+        </div>
+        <div class="space-y-2">
+          <h3 class="text-sm font-medium text-teal-300">Wochenziel (Einheiten pro Woche, 0 = zählt nicht)</h3>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            ${num("st-wz-bike", "Velo", s.wochenziel.bike, 'step="1" min="0" max="14"')}
+            ${num("st-wz-run", "Laufen", s.wochenziel.run, 'step="1" min="0" max="14"')}
+            ${num("st-wz-swim", "Schwimmen", s.wochenziel.swim, 'step="1" min="0" max="14"')}
+            ${num("st-wz-other", "Kraft / Sonstiges", s.wochenziel.other, 'step="1" min="0" max="14"')}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${date("st-planab", "Planstart", s.planAb, "Ab diesem Datum zählt die Wochenstruktur (volle Wochen ab dem nächsten Montag).")}</div>
+        </div>
+        <div class="space-y-3">
+          <h3 class="text-sm font-medium text-teal-300">3+1-Rhythmus</h3>
+          <label class="flex items-center gap-2 text-sm"><input id="st-rhythmus" type="checkbox" ${s.rhythmusAn ? "checked" : ""} class="w-4 h-4" /> Rhythmus verwenden (jede 4. Woche ist Erholungswoche)</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+            ${date("st-anker", "Anker: Montag von Woche 1", s.rhythmusAnker, "Eine Woche 1 eines beliebigen Blocks.")}
+            ${num("st-block", "Blocknummer am Anker", s.rhythmusBlock, 'step="1" min="0" max="99"')}
+            ${date("st-ab", "Rhythmus gilt ab", s.rhythmusAb, "Davor zählt jede Woche normal.")}
+            ${num("st-erholung", "Erholungswoche in % einer Belastungswoche", s.erholungProzent, 'step="5" min="20" max="100"', "Erwartete Belastung.")}
+          </div>
+          ${plan}
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="settingsSave()" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 font-medium text-white text-sm">Speichern</button>
+          <button onclick="settingsReset()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-sm">Auf Standard zurücksetzen</button>
+        </div>
+        ${settingsMessage ? `<p class="text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-lg p-3">${calEsc(settingsMessage)}</p>` : ""}
+      </div>`;
+    }
+
+    async function settingsSave() {
+      const el = id => document.getElementById(id);
+      const val = id => (el(id) ? el(id).value : "");
+      const d0 = getSettings();
+      const n = (id, lo, hi, def) => { const x = Number(String(val(id)).replace(",", ".")); return Number.isFinite(x) && String(val(id)).trim() !== "" ? Math.min(hi, Math.max(lo, x)) : def; };
+      const wz = {
+        bike: Math.round(n("st-wz-bike", 0, 14, d0.wochenziel.bike)), run: Math.round(n("st-wz-run", 0, 14, d0.wochenziel.run)),
+        swim: Math.round(n("st-wz-swim", 0, 14, d0.wochenziel.swim)), other: Math.round(n("st-wz-other", 0, 14, d0.wochenziel.other))
+      };
+      if (!Object.values(wz).some(x => x > 0)) { settingsMessage = "Nicht gespeichert: Mindestens eine Sportart braucht ein Wochenziel über 0."; renderView(); return; }
+      for (const [id, label] of [["st-planab", "Planstart"], ["st-anker", "Anker"], ["st-ab", "Rhythmus gilt ab"]]) {
+        if (!stIsDate(val(id))) { settingsMessage = "Nicht gespeichert: " + label + " braucht ein gültiges Datum."; renderView(); return; }
+      }
+      let msg = "Einstellungen gespeichert.";
+      const anker = stMondayOf(val("st-anker")), ab = stMondayOf(val("st-ab"));
+      if (anker !== val("st-anker")) msg += " Der Anker wurde auf den Montag " + anker.split("-").reverse().join(".") + " gelegt.";
+      if (ab !== val("st-ab")) msg += " „Rhythmus gilt ab“ wurde auf den Montag " + ab.split("-").reverse().join(".") + " gelegt.";
+      const obj = {
+        schlafZiel: n("st-schlaf", 5, 12, d0.schlafZiel), schritteZiel: Math.round(n("st-schritte", 1000, 40000, d0.schritteZiel)),
+        minDauer: Math.round(n("st-mindauer", 5, 120, d0.minDauer)), wochenziel: wz, planAb: val("st-planab"),
+        rhythmusAn: !!(el("st-rhythmus") && el("st-rhythmus").checked), rhythmusAnker: anker, rhythmusBlock: Math.round(n("st-block", 0, 99, d0.rhythmusBlock)),
+        rhythmusAb: ab, erholungProzent: Math.round(n("st-erholung", 20, 100, d0.erholungProzent))
+      };
+      await Store.set("settings", obj);
+      settingsMessage = msg;
+      renderView();
+    }
+    async function settingsReset() {
+      await Store.set("settings", {});
+      settingsMessage = "Standardwerte wiederhergestellt.";
+      renderView();
+    }
+    // EINSTELLUNGEN_END
+
+    // DATENSTAND_START
+    // ---------- Datenstand: wie aktuell sind Garmin und Kalender? ----------
+    function freshAgo(ms) {
+      const m = Math.max(0, Math.round(ms / 60000));
+      if (m < 2) return "gerade eben";
+      if (m < 60) return "vor " + m + " Min.";
+      const h = Math.round(m / 60);
+      if (h < 36) return "vor " + h + " Std.";
+      return "vor " + Math.round(h / 24) + " Tagen";
+    }
+    function freshLevel(ms, okH, warnH) { const h = ms / 3600000; return h < okH ? "ok" : h < warnH ? "warn" : "alt"; }
+    function dataFreshness() {
+      const now = Date.now(), out = { garmin: null, kalender: null };
+      try {
+        const raw = readLocal("body", null), b = raw && (raw.body || raw);
+        const t = b && b.erzeugt ? Date.parse(b.erzeugt) : NaN;
+        if (Number.isFinite(t)) {
+          const ms = now - t;
+          let level = freshLevel(ms, 9, 24), hint = level !== "ok" ? "Der letzte Garmin-Sync war " + freshAgo(ms) + ". Läuft der Sync (GitHub Actions)?" : "";
+          const days = Array.isArray(b.taeglich) ? b.taeglich.map(d => d && d.datum).filter(Boolean).sort() : [];
+          const lastDay = days.length ? days[days.length - 1] : null;
+          if (lastDay && lastDay < calKey(new Date(now - 864e5)) && level === "ok") {
+            level = "warn";
+            hint = "Letzter Tag mit Garmin-Daten: " + lastDay.slice(8, 10) + "." + lastDay.slice(5, 7) + ". Uhr mit der Garmin-App synchronisieren.";
+          }
+          out.garmin = { label: "Garmin " + freshAgo(ms), level, hint };
+        }
+      } catch (e) {}
+      try {
+        const c = readLocal("calendar", null), t = c && c.synced ? Date.parse(c.synced) : NaN;
+        if (Number.isFinite(t)) {
+          const ms = now - t, level = freshLevel(ms, 30, 54);
+          out.kalender = { label: "Kalender " + freshAgo(ms), level, hint: level !== "ok" ? "Der letzte Kalender-Sync war " + freshAgo(ms) + ". Prüfe den Lauf in GitHub Actions." : "" };
+        }
+      } catch (e) {}
+      return out;
+    }
+    function freshMetaText() { const g = dataFreshness().garmin; return g && g.level !== "ok" ? " | Achtung: " + g.label : ""; }
+    function startStatusBar() {
+      const f = dataFreshness(), items = [f.garmin, f.kalender].filter(Boolean);
+      if (!items.length) return "";
+      const dot = l => l === "ok" ? "bg-emerald-400" : l === "warn" ? "bg-amber-400" : "bg-rose-500";
+      const hints = items.filter(i => i.hint).map(i => `<p class="text-xs ${i.level === "alt" ? "text-rose-300" : "text-amber-300"}">${calEsc(i.hint)}</p>`).join("");
+      return `<div class="space-y-1"><div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">${items.map(i => `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${dot(i.level)}"></span>${calEsc(i.label)}</span>`).join("")}</div>${hints}</div>`;
+    }
+    // DATENSTAND_END
 
     async function saveSupabaseConfig() {
       const url = document.getElementById("sb-url").value.trim();
@@ -2551,8 +2709,8 @@
 // GARMIN_INFO_TOOLTIPS_END
 
     // ---------- Einstellungen ----------
-    const SCHLAF_ZIEL = 8;                 // Stunden
-    const SCHRITTE_ZIEL = 10000;
+    let SCHLAF_ZIEL = 8;                 // Stunden
+    let SCHRITTE_ZIEL = 10000;
     const ZONEN_GEWICHT = [1, 2, 3, 5, 8]; // Gewicht pro Minute in Z1..Z5 (nur Rohwert, wird an Garmin-Load kalibriert)
     const DAY = 864e5;
     const RANGES = [[7, "7 Tage"], [30, "30 Tage"], [90, "3 Monate"], [365, "1 Jahr"], ["all", "Alltime"]];
@@ -2901,7 +3059,7 @@
       ["swim", /\b(schwimm\w*|swim\w*|kraul\w*|pool|hallenbad|freiwasser)\b/i],
       ["other", /\b(kraft\w*|oberk[oö]e?rper|unterk[oö]e?rper|ganzk[oö]e?rper|gym|fitness|workout\w*|hiit|crossfit|functional|core|rumpf\w*|yoga|pilates|mobility|dehnen|stretching|athletik|rudern|rowing|cardio|sport\w*|training\w*|fussball|fußball|tennis|badminton|bouldern|klettern|wandern|langlauf|skitour)\b/i]
     ];
-    const TRAININGSTAG_MIN = 20;   // Minuten, ab denen ein Tag als Trainingstag zaehlt
+    let TRAININGSTAG_MIN = 20;   // Minuten, ab denen ein Tag als Trainingstag zaehlt
     const PRIVAT_CAL_RE = /(privat|personal|pers[oö]nlich|sport|training|fitness|freizeit)/i;
     const IGNORE_CAL_RE = /(schul\w*|stundenplan|unterricht|sluz|fms|kanti|gymnasium|feiertag\w*|ferien)/i;
     const IGNORE_TITLE_RE = /(sportunterricht|turnstunde|schulsport|prüfung|pruefung|klausur|test\b)/i;
@@ -3042,8 +3200,8 @@
 
     // WOCHENSTRUKTUR_START
     // ---------- Disziplin nach Wochenstruktur ----------
-    const PLAN_AB = "2026-11-26";                                    // ab diesem Datum gilt die Wochenstruktur
-    const WOCHENZIEL = [["bike", "Velo", 2], ["run", "Laufen", 2]];  // Sportart, Anzeigename, Einheiten pro Woche
+    let PLAN_AB = "2026-11-26";                                    // ab diesem Datum gilt die Wochenstruktur
+    let WOCHENZIEL = [["bike", "Velo", 2], ["run", "Laufen", 2]];  // Sportart, Anzeigename, Einheiten pro Woche
     const WOCHEN_GEWICHT = [0.4, 0.3, 0.2, 0.1];                     // letzte abgeschlossene Wochen, neueste zuerst
 
     function mondayOnOrAfter(d) { const mon = isoWeek(d).key; return mon >= d ? mon : addDays(mon, 7); }
@@ -3153,7 +3311,7 @@
         </div>
         <div class="space-y-2">${curHtml}${pastHtml}${ausHtml}</div>
         ${rows ? `<div class="space-y-2"><p class="text-sm font-medium text-slate-200">Offene Reflexion</p>${rows}</div>` : ""}`;
-      return card("Disziplin", "Wochenziel " + ziel + ", egal an welchem Tag (Einheiten ab " + TRAININGSTAG_MIN + " Minuten, Garmin-Daten). Schwimmen und Kraft zählen nicht gegen das Ziel. Erfüllung 75 %, Serie 25 %. Eine Woche mit Ausnahme (krank, Ferien) wird nicht bewertet. Gilt ab " + dmyy(PLAN_AB) + ".", inner,
+      return card("Disziplin", "Wochenziel " + ziel + ", egal an welchem Tag (Einheiten ab " + TRAININGSTAG_MIN + " Minuten, Garmin-Daten). Sportarten ohne Wochenziel zählen nicht. Erfüllung 75 %, Serie 25 %. Eine Woche mit Ausnahme (krank, Ferien) wird nicht bewertet. Gilt ab " + dmyy(PLAN_AB) + ".", inner,
         dz.pending.length ? `<span class="text-xs px-2 py-0.5 rounded-full border border-amber-500/50 text-amber-300">${dz.pending.length} offen</span>` : "");
     }
 
@@ -3190,6 +3348,7 @@
     // Kurzfassung fuer die Startseite (Scores werden hier berechnet, die Startseite zeigt sie nur an)
     window.gaStartSummary = function () {
       try {
+        applySettings();
         const p = prep();
         if (!p || !p.days.length) return null;
         const days = p.days, last = days[days.length - 1].datum, first = days[0].datum, today = todayStr();
@@ -3208,10 +3367,10 @@
 
     // RHYTHMUS_START
     // ---------- 3+1-Rhythmus: drei Belastungswochen, dann eine Erholungswoche ----------
-    const RHYTHMUS_ANKER = "2026-12-14";   // Montag von Woche 1 in Block B2 (der 17.12.2026 liegt in B2 W1)
-    const RHYTHMUS_BLOCK_ANKER = 2;        // Blocknummer am Anker
-    const RHYTHMUS_AB = "2026-11-16";      // ab diesem Montag (B1 W1) gilt der Rhythmus, davor zaehlt jede Woche normal
-    const ERHOLUNG_FAKTOR = 0.6;           // erwartete Belastung einer Erholungswoche im Vergleich zu einer Belastungswoche
+    let RHYTHMUS_ANKER = "2026-12-14";   // Montag von Woche 1 in Block B2 (der 17.12.2026 liegt in B2 W1)
+    let RHYTHMUS_BLOCK_ANKER = 2;        // Blocknummer am Anker
+    let RHYTHMUS_AB = "2026-11-16";      // ab diesem Montag (B1 W1) gilt der Rhythmus, davor zaehlt jede Woche normal
+    let ERHOLUNG_FAKTOR = 0.6;           // erwartete Belastung einer Erholungswoche im Vergleich zu einer Belastungswoche
 
     function rhythmInfo(d) {
       const mon = isoWeek(d).key;
@@ -3225,8 +3384,35 @@
     function rhythmFaktor(d) { return rhythmInfo(d).erholung ? ERHOLUNG_FAKTOR : 1; }
     // RHYTHMUS_END
 
+    // EINSTELLUNGEN_ANWENDEN_START
+    // Einstellungen aus der Cloud in die Werte dieses Blocks uebernehmen (ohne gespeicherte Einstellungen bleiben die Standardwerte)
+    let settingsSig = "";
+    function applySettings() {
+      const s = typeof getSettings === "function" ? getSettings() : null;
+      if (!s) return;
+      const sig = JSON.stringify(s);
+      if (sig === settingsSig) return;
+      settingsSig = sig;
+      SCHLAF_ZIEL = s.schlafZiel; SCHRITTE_ZIEL = s.schritteZiel; TRAININGSTAG_MIN = s.minDauer;
+      PLAN_AB = s.planAb;
+      WOCHENZIEL = [["bike", "Velo", s.wochenziel.bike], ["run", "Laufen", s.wochenziel.run], ["swim", "Schwimmen", s.wochenziel.swim], ["other", "Kraft/Sonstiges", s.wochenziel.other]].filter(w => w[2] > 0);
+      RHYTHMUS_ANKER = s.rhythmusAnker; RHYTHMUS_BLOCK_ANKER = s.rhythmusBlock;
+      RHYTHMUS_AB = s.rhythmusAn ? s.rhythmusAb : "9999-12-31";
+      ERHOLUNG_FAKTOR = s.erholungProzent / 100;
+      if (prepCache) prepCache.recs = null;
+    }
+    window.gaRhythmText = function (d) { applySettings(); return rhythmText(d); };
+    window.gaRhythmPlan = function (d, n) {
+      applySettings();
+      const mon0 = isoWeek(d).key, out = [];
+      for (let i = 0; i < n; i++) { const mon = addDays(mon0, 7 * i), r = rhythmInfo(mon); out.push({ mon, aktiv: r.aktiv, label: r.label, art: r.art, erholung: r.erholung }); }
+      return out;
+    };
+    // EINSTELLUNGEN_ANWENDEN_END
+
     // ---------- Seite aufbauen ----------
     function render(p) {
+      applySettings();
       const body = document.getElementById("ga-body");
       const meta = document.getElementById("ga-meta");
       const rng = document.getElementById("ga-ranges");
@@ -3246,7 +3432,7 @@
       let sl0 = days.findIndex(d => d.datum >= start);
       if (sl0 < 0) sl0 = days.length;
       const sl = days.slice(sl0), labels = sl.map(d => dmy(d.datum));
-      meta.textContent = "Stand " + stamp(p.body.erzeugt) + ", " + rangeLabel() + ", " + rhythmText(last);
+      meta.textContent = "Stand " + stamp(p.body.erzeugt) + ", " + rangeLabel() + ", " + rhythmText(last) + freshMetaText();
 
       // --- Heute ---
       const ti = pickToday(days), t = days[ti];
