@@ -24,8 +24,6 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen pb-20 md:pb-8">
 
-
-
   <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
     <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
       <div class="flex items-center gap-2.5">
@@ -54,11 +52,6 @@
 </section>
 <!-- GARMIN_V2_END -->
 
-
-
-
-
-
   <nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 border-t border-slate-800 grid grid-cols-7 text-[11px] z-20"></nav>
 
   <script>
@@ -77,6 +70,7 @@
     let activeTab = "start";
     let authMessage = "";
     let moneyModule = null;
+    let authSub = null;
 
     function readLocal(key, fallback = null) {
       const raw = localStorage.getItem("lifeos_" + key);
@@ -89,10 +83,15 @@
     }
 
     function writeLocal(key, value, ts) {
-      localStorage.setItem("lifeos_" + key, JSON.stringify(value));
-      const m = readTs();
-      m[key] = ts || new Date().toISOString();
-      localStorage.setItem("lifeosmeta_ts", JSON.stringify(m));
+      try {
+        localStorage.setItem("lifeos_" + key, JSON.stringify(value));
+        const m = readTs();
+        m[key] = ts || new Date().toISOString();
+        localStorage.setItem("lifeosmeta_ts", JSON.stringify(m));
+      } catch (e) {
+        console.error("writeLocal", key, e);
+        if (typeof showToast === "function") showToast("Lokal speichern fehlgeschlagen (" + key + "): " + (e && e.name === "QuotaExceededError" ? "Speicher voll" : (e && e.message || e)));
+      }
     }
 
     function updateStatusBadge() {
@@ -119,12 +118,13 @@
         return;
       }
 
+      if (authSub) { try { authSub.unsubscribe(); } catch (e) {} authSub = null; }
       sbClient = window.supabase.createClient(cfg.url, cfg.anonKey);
       const { data } = await sbClient.auth.getSession();
       currentUser = data?.session?.user || null;
       if (currentUser) await Store.pullCloudToLocal();
 
-      sbClient.auth.onAuthStateChange((event, session) => {
+      const subRes = sbClient.auth.onAuthStateChange((event, session) => {
         currentUser = session?.user || null;
         updateStatusBadge();
         if (event === "SIGNED_IN" && currentUser) {
@@ -136,9 +136,27 @@
           renderView();
         }
       });
+      authSub = subRes && subRes.data && subRes.data.subscription ? subRes.data.subscription : null;
 
       updateStatusBadge();
     }
+
+    function showToast(msg, type = "error") {
+      let box = document.getElementById("lifeos-toast-box");
+      if (!box) {
+        box = document.createElement("div");
+        box.id = "lifeos-toast-box";
+        box.style.cssText = "position:fixed;right:16px;bottom:84px;z-index:99999;display:flex;flex-direction:column;gap:8px;max-width:360px;pointer-events:none;";
+        document.body.appendChild(box);
+      }
+      const el = document.createElement("div");
+      el.textContent = String(msg);
+      el.style.cssText = "background:" + (type === "ok" ? "#14532d" : type === "warn" ? "#713f12" : "#7f1d1d") + ";color:#fff;padding:10px 14px;border-radius:10px;font:500 13px/1.35 system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:1;transition:opacity .25s ease;";
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 260); }, type === "ok" ? 2400 : 4800);
+    }
+    window.showToast = showToast;
+    const escHtml = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
     const Store = {
       async get(key, fallback = null) {
@@ -166,7 +184,7 @@
           const { error } = await sbClient.from("user_state").upsert(
             { user_id: currentUser.id, module_key: key, payload: value, updated_at: ts },
             { onConflict: "user_id,module_key" });
-          if (error) console.error("Supabase Sync-Fehler:", error.message);
+          if (error) { console.error("Supabase Sync-Fehler:", error.message); showToast("Cloud-Sync fehlgeschlagen (" + key + "): " + error.message); }
         }
       },
 
@@ -208,6 +226,18 @@
       const INC = ["Geschenke", "Arbeit", "Sonstiges", "Taschengeld", "Geldtransfer"];
       const EXP = ["Lebensmittel", "Ausgang", "Kleidung/Schuhe", "Freizeit", "Coiffeur", "Geschenke", "Anschaffungen", "Körperpflege", "Krankenkasse", "Handy", "Abos", "Hobbybeiträge", "ÖV-Abo", "Versicherungen", "Miete", "Geldtransfer"];
       const API = "https://api.groq.com/openai/v1/chat/completions";
+      async function fetchBackoff(url, options, maxRetries = 4) {
+        let delay = 1500;
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+          const res = await fetch(url, options);
+          if (res.status !== 429 || attempt === maxRetries) return res;
+          const ra = Number(res.headers.get("retry-after"));
+          const wait = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 15000) : Math.min(delay + Math.floor(Math.random() * 400), 15000);
+          showToast("API-Limit (429), warte " + (wait / 1000).toFixed(1) + " s ...", "warn");
+          await new Promise(r => setTimeout(r, wait));
+          delay *= 2;
+        }
+      }
       const COL = ["#0f766e", "#4f6d8f", "#b7791f", "#9b4d6a", "#5f8a4f", "#c2603a", "#6b5fa5", "#3f8f9b", "#a3a03a", "#8a6f5a", "#cf7f9f", "#5a7d7c", "#7a8aa0", "#b58b4c", "#6c7a3f", "#64748b"];
       const FIXED_CATS = ["Krankenkasse", "Handy", "Abos", "Hobbybeiträge", "ÖV-Abo", "Versicherungen", "Miete"];
       const RUNNING_CATS = ["Lebensmittel", "Ausgang", "Kleidung/Schuhe", "Freizeit", "Coiffeur", "Geschenke", "Anschaffungen", "Körperpflege"];
@@ -589,8 +619,7 @@
           let success = false;
           for (let attempt = 0; attempt < 5 && !success; attempt++) {
             try {
-              const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify({ model: cfg.model || "llama-3.1-8b-instant", temperature: 0, messages: [{ role: "user", content: prompt }] }) });
-              if (r.status === 429) { await sleep(15000); continue; }
+              const r = await fetchBackoff(API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify({ model: cfg.model || "llama-3.1-8b-instant", temperature: 0, messages: [{ role: "user", content: prompt }] }) });
               if (!r.ok) throw new Error("Groq " + r.status);
               const data = await r.json(), content = data.choices?.[0]?.message?.content || "";
               const a = content.indexOf("{"), b = content.lastIndexOf("}");
@@ -1023,7 +1052,7 @@
         const rn = e.target.closest("[data-accren]"); if (rn) { const a = cfg.accounts.find(x => x.id === rn.dataset.accren), n = (prompt("Neuer Name:", a.name) || "").trim(); if (n) { a.name = n; saveMoney(); renderFn(); } return; }
         const dl = e.target.closest("[data-accdel]"); if (dl) { const a = cfg.accounts.find(x => x.id === dl.dataset.accdel); if (a && confirm("Konto löschen?")) { tx = tx.filter(t => t.acc !== a.id); cfg.accounts = cfg.accounts.filter(x => x !== a); if (cfg.acc === a.id) cfg.acc = "all"; saveMoney(); renderFn(); } return; }
         const addc = e.target.closest("[data-addcat]"); if (addc) { const name = (prompt("Neue Kategorie:") || "").trim().slice(0, 40); if (name && !EXP.includes(name)) { cfg.customCats[addc.dataset.addcat].push(name); applyCustomCats(); saveMoney(); renderFn(); } return; }
-        const delc = e.target.closest("[data-delcat]"); if (delc) { const c = delc.dataset.delcat; for (const g of ["fixed", "running"]) cfg.customCats[g] = cfg.customCats[g].filter(x => x !== c); const idx = EXP.indexOf(c); if (idx >= 0) EXP.splice(idx, 1); saveMoney(); renderFn(); return; }
+        const delc = e.target.closest("[data-delcat]"); if (delc) { const c = delc.dataset.delcat; for (const g of ["fixed", "running"]) cfg.customCats[g] = cfg.customCats[g].filter(x => x !== c); const idx = EXP.indexOf(c); if (idx >= 0) EXP.splice(idx, 1); for (const arr of [FIXED_CATS, RUNNING_CATS]) { const k = arr.indexOf(c); if (k >= 0) arr.splice(k, 1); } delete cfg.budgets[c]; if (selectedBudgetCategory === c) selectedBudgetCategory = "Lebensmittel"; if (selectedExpenseCategory === c) selectedExpenseCategory = EXP[0]; saveMoney(); renderFn(); return; }
         const brow = e.target.closest("[data-budget-row]"); if (brow && !e.target.matches("input")) { selectedBudgetCategory = brow.dataset.budgetRow; renderBudget(inRange(scoped())); }
       });
 
@@ -1072,11 +1101,14 @@
         if (!cfg.key) return alert("Kein Groq-API-Key hinterlegt.");
         const idx = spRows.map((r, i) => i).filter(i => spRows[i].n.trim()); if (!idx.length) return alert("Beschreibung ausfüllen.");
         const cats = spT.a < 0 ? EXP : INC;
-        const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify({ model: cfg.model || "llama-3.1-8b-instant", temperature: 0, messages: [{ role: "user", content: `Ordne jedem Teil eine Kategorie zu. Erlaubt: ${cats.join(", ")}. Teile: ${JSON.stringify(idx.map(i => ({ id: i, beschreibung: spRows[i].n, betrag: spRows[i].a })))}. Antworte nur als JSON: {"results":[{"id":0,"category":"Lebensmittel"}]}` }] }) });
-        const content = (await r.json()).choices?.[0]?.message?.content || "";
-        const parsed = JSON.parse(content.slice(content.indexOf("{"), content.lastIndexOf("}") + 1));
-        for (const x of parsed.results || []) { if (spRows[x.id] && cats.includes(x.category)) spRows[x.id].cat = x.category; }
-        drawSplit();
+        try {
+          const r = await fetchBackoff(API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify({ model: cfg.model || "llama-3.1-8b-instant", temperature: 0, messages: [{ role: "user", content: `Ordne jedem Teil eine Kategorie zu. Erlaubt: ${cats.join(", ")}. Teile: ${JSON.stringify(idx.map(i => ({ id: i, beschreibung: spRows[i].n, betrag: spRows[i].a })))}. Antworte nur als JSON: {"results":[{"id":0,"category":"Lebensmittel"}]}` }] }) });
+          if (!r.ok) throw new Error("Groq " + r.status);
+          const content = (await r.json()).choices?.[0]?.message?.content || "";
+          const parsed = JSON.parse(content.slice(content.indexOf("{"), content.lastIndexOf("}") + 1));
+          for (const x of parsed.results || []) { if (spRows[x.id] && cats.includes(x.category)) spRows[x.id].cat = x.category; }
+          drawSplit();
+        } catch (e) { showToast("KI-Vorschlag fehlgeschlagen: " + e.message); }
       };
 
       // Settings
@@ -1103,7 +1135,7 @@
       q$("clrAll").onclick = () => { if (confirm("Wirklich alle Finanzdaten löschen?")) { tx = []; rules = {}; cfg.deleted = []; saveMoney(); renderFn(); showMsg("Alles gelöscht.", "ok"); } };
 
       renderFn();
-      return { render: renderFn, getSummary };
+      return { render: renderFn, getSummary, destroy() { [c1, c2, c4, cBudget].forEach(c => { try { c && c.destroy(); } catch (e) {} }); } };
     }
 
     function renderNav() {
@@ -1190,7 +1222,7 @@
       const app = document.getElementById("app");
       const d = calData();
       if (!d) {
-        app.innerHTML = placeholderCard("Kalender", "Noch keine Termine. Starte sync_calendar.py auf dem PC, danach erscheinen sie hier.");
+        app.innerHTML = placeholderCard("Kalender", "Noch keine Termine. Starte sync_calendar.py auf dem PC und hole sie danach unter Mehr → Cloud → „Cloud -> Lokal holen“ (falls du Supabase nutzt).");
         return;
       }
       calNames = [...new Set(calEvents().map(e => e.cal))];
@@ -1341,10 +1373,8 @@
 
     function gSave(d) {
       writeLocal("grades", d);
-      writeLocal("lifeos_grades_v2", d);
       if (typeof Store !== "undefined" && Store && typeof Store.set === "function") {
         Store.set("grades", d);
-        Store.set("lifeos_grades_v2", d);
       }
     }
 
@@ -1375,10 +1405,10 @@
         .map(l => l.replace(/[\u0000-\u001f]/g, " ").trim())
         .filter(l => {
           if (!l) return false;
-          if (/^Dario_Baettig@sluz\.ch/i.test(l)) return false;
+          if (/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(l)) return false;
           if (/^Seite\s+\d+\/\d+/i.test(l)) return false;
           if (/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(l)) return false;
-          if (/^1\.\s*Semester\s+2026\/2027/i.test(l)) return false;
+          if (/^[12]\.\s*Semester\s+\d{4}\s*\/\s*\d{2,4}/i.test(l)) return false;
           if (/^Zeugnisnoten\s*-/i.test(l)) return false;
           return true;
         });
@@ -1700,7 +1730,7 @@
       for (const s of (d.subjects || [])) {
         const first = String(s.name || "").toLowerCase().split(/[\s,]+/)[0];
         const codePrefix = String(s.courseCode || "").split("-")[0].toLowerCase();
-        if ((first.length >= 4 && t.includes(first)) || (codePrefix.length >= 2 && new RegExp("(^|[^a-z])" + codePrefix + "[-\s]", "i").test(String(text || ""))) || new RegExp("(^|[^a-z])" + s.id + "-", "i").test(String(text || ""))) return s.id;
+        if ((first.length >= 4 && t.includes(first)) || (codePrefix.length >= 2 && new RegExp("(^|[^a-z])" + codePrefix + "[-\\s]", "i").test(String(text || ""))) || new RegExp("(^|[^a-z])" + s.id + "-", "i").test(String(text || ""))) return s.id;
       }
       return "";
     }
@@ -2137,6 +2167,18 @@
       for (const t of wxData.hourly.time) { const d = t.slice(0, 10); if (!out.length || out[out.length - 1] !== d) out.push(d); }
       return out.slice(0, 7);
     }
+    // Repraesentativer Wettercode: Gewitter (>=95) zuerst, sonst der haeufigste Code (bei Gleichstand der hoehere)
+    function wxPickCode(codes) {
+      const list = codes.filter(c => Number.isFinite(c));
+      if (!list.length) return 0;
+      const severe = list.filter(c => c >= 95);
+      if (severe.length) return Math.max(...severe);
+      const cnt = new Map();
+      list.forEach(c => cnt.set(c, (cnt.get(c) || 0) + 1));
+      let best = list[0], bc = -1;
+      for (const [c, n] of cnt) if (n > bc || (n === bc && c > best)) { best = c; bc = n; }
+      return best;
+    }
     function wxAgg(idx) {
       const h = wxData.hourly;
       const pick = k => idx.map(i => (h[k] ? h[k][i] : null)).filter(v => typeof v === "number" && Number.isFinite(v));
@@ -2147,7 +2189,7 @@
         t: avg(T), tmin: T.length ? Math.min(...T) : null, tmax: T.length ? Math.max(...T) : null,
         p: P.length ? Math.max(...P) : null, r: R.length ? R.reduce((x, y) => x + y, 0) : null,
         w: avg(W), g: G.length ? Math.max(...G) : null,
-        code: C.length ? (typeof window.wxPickRepresentativeCode === "function" ? window.wxPickRepresentativeCode(C) : Math.max(...C)) : null
+        code: C.length ? wxPickCode(C) : null
       };
     }
     function wxDayAgg(date) {
@@ -2248,6 +2290,7 @@
       if (activeTab === "start") {
         renderStart();
       } else if (activeTab === "money") {
+        if (moneyModule && moneyModule.destroy) moneyModule.destroy();
         app.innerHTML = `<div id="money-host"></div>`;
         moneyModule = createMoneyModule(document.getElementById("money-host"));
       } else if (activeTab === "calendar") {
@@ -2262,12 +2305,12 @@
               <div class="space-y-3 text-sm">
                 <div>
                   <label class="block text-slate-400 mb-1">Project URL</label>
-                  <input id="sb-url" type="text" value="${sbConfig.url || ""}" placeholder="https://xxxx.supabase.co"
+                  <input id="sb-url" type="text" value="${escHtml(sbConfig.url || "")}" placeholder="https://xxxx.supabase.co"
                     class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
                 </div>
                 <div>
                   <label class="block text-slate-400 mb-1">Publishable / anon key</label>
-                  <input id="sb-key" type="password" value="${sbConfig.anonKey || ""}" placeholder="eyJ..."
+                  <input id="sb-key" type="password" value="${escHtml(sbConfig.anonKey || "")}" placeholder="eyJ..."
                     class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100" />
                 </div>
                 <button onclick="saveSupabaseConfig()" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 font-medium text-white">
@@ -2280,7 +2323,7 @@
               <h2 class="text-base font-semibold">2. Account & Sync</h2>
               ${currentUser ? `
                 <div class="space-y-3 text-sm">
-                  <p class="text-teal-300">Eingeloggt als <strong>${(typeof gEsc==='function'?gEsc:window.safeEsc||String)(currentUser.email)}</strong></p>
+                  <p class="text-teal-300">Eingeloggt als <strong>${escHtml(currentUser.email)}</strong></p>
                   <div class="flex flex-wrap gap-2">
                     <button onclick="pullNow()" class="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-600 text-white">Cloud -> Lokal holen</button>
                     <button onclick="pushNow()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100">Lokal -> Cloud laden</button>
@@ -2303,7 +2346,7 @@
                   </div>
                 </div>
               `}
-              ${authMessage ? `<p class="text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-lg p-3">${authMessage}</p>` : ""}
+              ${authMessage ? `<p class="text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-lg p-3">${escHtml(authMessage)}</p>` : ""}
             </div>
           </div>
         `;
@@ -2360,6 +2403,7 @@
     }
 
     function switchTab(tabId) {
+      if (activeTab === "money" && tabId !== "money" && moneyModule && moneyModule.destroy) { moneyModule.destroy(); moneyModule = null; }
       activeTab = tabId;
       renderNav();
       renderView();
@@ -2377,25 +2421,6 @@
       await renderView();
     })();
   </script>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 <!-- GARMIN_V2_START -->
 <style>
@@ -3383,27 +3408,6 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initScores); else initScores();
 
-    function loadGrades() {
-      const d = readLocal("grades", null);
-      if (d && Array.isArray(d.subjects)) return d;
-      return {
-        target: 5.0,
-        subjects: [
-          { id: "m1", name: "Mathematik", weight: 1, grades: [{ id: "g1", label: "Prüfung 1", val: 5.0, w: 1 }] },
-          { id: "d1", name: "Deutsch", weight: 1, grades: [{ id: "g2", label: "Aufsatz", val: 5.2, w: 1 }] }
-        ]
-      };
-    }
-
-    function wAvg(list, valFn, wFn) {
-      let s = 0, w = 0;
-      for (const x of list || []) {
-        const v = Number(valFn(x)), gw = Number(wFn(x)) || 1;
-        if (!Number.isNaN(v) && v >= 1 && v <= 6) { s += v * gw; w += gw; }
-      }
-      return w > 0 ? s / w : null;
-    }
-
     function renderInsights(app) {
       const bRaw = readBodyLocal();
       const days = bRaw && Array.isArray(bRaw.taeglich) ? bRaw.taeglich : [];
@@ -4341,382 +4345,19 @@
 })();
 </script>
 <!-- RUECKBLICK_V1_END -->
-<!-- LIFEOS_PATCH_1_START -->
-<script id="lifeos-patch-1-core">
+
+<script id="lifeos-safe-render">
 (function () {
   "use strict";
-
-  // 1. Zeitzonen-sichere Datums-Helper (verhindert UTC-Verschiebung bei YYYY-MM-DD)
-  window.parseLocalISO = function parseLocalISO(iso) {
-    if (!iso) return new Date(NaN);
-    if (iso instanceof Date) return new Date(iso.getTime());
-    const s = String(iso).trim();
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0);
-    return new Date(s);
-  };
-
-  window.todayLocalISO = function todayLocalISO(d = new Date()) {
-    const y = d.getFullYear();
-    const mo = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${mo}-${day}`;
-  };
-
-  // 2. HTML-Escaping Helper (Fallback, falls gEsc nicht global verfügbar ist)
-  window.safeEsc = function safeEsc(v) {
-    if (typeof window.gEsc === "function") return window.gEsc(v);
-    return String(v ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  };
-
-  // 3. Sichtbares Toast-Feedback (statt nur console.error)
-  window.showToast = window.showToast || function showToast(msg, type = "error") {
-    let box = document.getElementById("lifeos-toast-box");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "lifeos-toast-box";
-      box.style.cssText =
-        "position:fixed;right:16px;bottom:84px;z-index:99999;display:flex;flex-direction:column;gap:8px;max-width:360px;pointer-events:none;";
-      document.body.appendChild(box);
+  const inner = renderView;
+  renderView = async function () {
+    try { return await inner.apply(this, arguments); }
+    catch (err) {
+      console.error("renderView:", err);
+      showToast("Ansichtsfehler: " + (err && err.message ? err.message : "Tab konnte nicht gerendert werden"));
     }
-    const el = document.createElement("div");
-    const bg = type === "ok" ? "#14532d" : type === "warn" ? "#713f12" : "#7f1d1d";
-    el.textContent = String(msg);
-    el.style.cssText =
-      `background:${bg};color:#fff;padding:10px 14px;border-radius:10px;` +
-      `font:500 13px/1.35 system-ui,-apple-system,sans-serif;` +
-      `box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:auto;opacity:1;transition:opacity .25s ease;`;
-    box.appendChild(el);
-    setTimeout(() => {
-      el.style.opacity = "0";
-      setTimeout(() => el.remove(), 260);
-    }, type === "ok" ? 2400 : 4800);
   };
-
-  // 4. Store.set mit Fehler-Feedback & sicherem Promise-Handling ummanteln
-  if (window.Store && typeof window.Store.set === "function" && !window.Store.__p1Wrapped) {
-    const origSet = window.Store.set.bind(window.Store);
-    window.Store.set = function (key, value) {
-      try {
-        const res = origSet(key, value);
-        if (res && typeof res.then === "function") {
-          return res.catch((err) => {
-            console.error("[Patch1] Store.set Fehler für", key, err);
-            window.showToast(`Speicherfehler (${key}): ${err?.message || "Sync fehlgeschlagen"}`, "error");
-            throw err;
-          });
-        }
-        return res;
-      } catch (err) {
-        console.error("[Patch1] Store.set synchroner Fehler für", key, err);
-        window.showToast(`Speicherfehler (${key}): ${err?.message || "Unbekannter Fehler"}`, "error");
-        throw err;
-      }
-    };
-    window.Store.__p1Wrapped = true;
-  }
-
-  // 5. renderView gegen fehlenden insights-Tab und Exceptions absichern
-  if (typeof window.renderView === "function" && !window.renderView.__p1Wrapped) {
-    const origRenderView = window.renderView;
-    const wrappedRenderView = function () {
-      try {
-        const tab = (typeof window.activeTab !== "undefined") ? window.activeTab : null;
-        const app = document.getElementById("app") || document.querySelector("main");
-        if (tab === "insights" && typeof window.renderInsights === "function" && app) {
-          window.renderInsights(app);
-          return;
-        }
-        return origRenderView.apply(this, arguments);
-      } catch (err) {
-        console.error("[Patch1] renderView Fehler:", err);
-        window.showToast(`Ansichtsfehler: ${err?.message || "Konnte Tab nicht rendern"}`, "error");
-      }
-    };
-    wrappedRenderView.__p1Wrapped = true;
-    window.renderView = wrappedRenderView;
-  }
-
-  console.info("[LifeOS] Patch 1/3 (Core-Fixes) aktiv.");
 })();
 </script>
-<!-- LIFEOS_PATCH_1_END -->
-<!-- LIFEOS_PATCH_2_START -->
-<script id="lifeos-patch-2-finance-grades">
-(function () {
-  "use strict";
-
-  // =========================================================================
-  // 1. FINANZEN: Cent-genaue Split-Berechnung (Floating-Point & Vorzeichen)
-  // =========================================================================
-  window.toCents = function toCents(amount) {
-    const n = Number(amount);
-    return Number.isFinite(n) ? Math.round(n * 100) : 0;
-  };
-
-  window.fromCents = function fromCents(cents) {
-    return Math.round(cents) / 100;
-  };
-
-  window.calcSplitRest = function calcSplitRest(totalAmount, splitParts) {
-    const totalCents = Math.abs(window.toCents(totalAmount));
-    const sumCents = (Array.isArray(splitParts) ? splitParts : []).reduce(
-      (acc, p) => acc + Math.abs(window.toCents(p && (p.a ?? p.amount ?? 0))),
-      0
-    );
-    return window.fromCents(totalCents - sumCents);
-  };
-
-  // Bestehendes spRest absichern, falls global vorhanden
-  if (typeof window.spRest === "function" && !window.spRest.__p2Wrapped) {
-    const origSpRest = window.spRest;
-    const wrapped = function () {
-      const res = origSpRest.apply(this, arguments);
-      if (typeof res === "number" && Number.isFinite(res)) {
-        const rounded = Math.round(res * 100) / 100;
-        return Object.is(rounded, -0) ? 0 : rounded;
-      }
-      return res;
-    };
-    wrapped.__p2Wrapped = true;
-    window.spRest = wrapped;
-  }
-
-  // =========================================================================
-  // 2. FINANZEN: Sichere IBAN-Auflösung (kein blindes Überschreiben)
-  // =========================================================================
-  window.safeResolveAccount = function safeResolveAccount(iban, accounts) {
-    const clean = String(iban || "").replace(/\s+/g, "").toUpperCase();
-    const list = Array.isArray(accounts) ? accounts : [];
-    if (!clean) return null;
-
-    // Exakter Treffer
-    const exact = list.find(
-      (a) => String(a && a.iban || "").replace(/\s+/g, "").toUpperCase() === clean
-    );
-    if (exact) return exact;
-
-    // Nur eindeutig zuordnen, wenn es genau EIN Konto ohne IBAN gibt
-    const withoutIban = list.filter((a) => !a || !String(a.iban || "").trim());
-    if (withoutIban.length === 1) {
-      return { candidate: withoutIban[0], ambiguous: false, iban: clean };
-    }
-
-    // Bei mehreren Konten ohne IBAN NICHT raten!
-    return { candidate: null, ambiguous: true, iban: clean, countWithoutIban: withoutIban.length };
-  };
-
-  // =========================================================================
-  // 3. FINANZEN: Exponentieller Backoff für API / Rate-Limits (HTTP 429)
-  // =========================================================================
-  window.fetchWithBackoff = async function fetchWithBackoff(url, options, maxRetries = 4) {
-    let delay = 1500;
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      const res = await fetch(url, options);
-      if (res.status !== 429 || attempt === maxRetries) return res;
-
-      const retryAfter = Number(res.headers.get("retry-after"));
-      const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
-        ? Math.min(retryAfter * 1000, 15000)
-        : Math.min(delay + Math.floor(Math.random() * 400), 15000);
-
-      if (typeof window.showToast === "function") {
-        window.showToast(`API-Limit (429) – warte ${(waitMs / 1000).toFixed(1)} s...`, "warn");
-      }
-      await new Promise((r) => setTimeout(r, waitMs));
-      delay *= 2;
-    }
-  };
-
-  // =========================================================================
-  // 4. NOTEN: Einheitliche Normalisierung (gData vs. loadGrades)
-  // =========================================================================
-  window.normalizeGradeItem = function normalizeGradeItem(item) {
-    if (!item || typeof item !== "object") return null;
-    const val = Number(item.val ?? item.grade ?? item.note ?? item.score);
-    const weight = Number(item.w ?? item.weight ?? 1);
-    return {
-      ...item,
-      title: String(item.title ?? item.name ?? item.label ?? "").trim(),
-      val: Number.isFinite(val) ? val : null,
-      grade: Number.isFinite(val) ? val : null,
-      w: Number.isFinite(weight) && weight > 0 ? weight : 1,
-      weight: Number.isFinite(weight) && weight > 0 ? weight : 1,
-      date: item.date || ""
-    };
-  };
-
-  window.normalizeGradesStore = function normalizeGradesStore(raw) {
-    if (!raw || typeof raw !== "object") return { subjects: [] };
-    const subjects = Array.isArray(raw.subjects) ? raw.subjects : [];
-    return {
-      ...raw,
-      subjects: subjects.map((s) => {
-        const list = Array.isArray(s.exams)
-          ? s.exams
-          : Array.isArray(s.grades)
-          ? s.grades
-          : [];
-        const norm = list.map(window.normalizeGradeItem).filter(Boolean);
-        return {
-          ...s,
-          exams: norm,
-          grades: norm
-        };
-      })
-    };
-  };
-
-  // =========================================================================
-  // 5. NOTEN: Dynamischer PDF-Header-Filter (ohne feste E-Mail/Semester)
-  // =========================================================================
-  window.isDynamicPdfHeaderLine = function isDynamicPdfHeaderLine(line) {
-    const t = String(line || "").trim();
-    if (!t) return true;
-    // Allgemeine E-Mail-Adresse (statt fest verdrahtet)
-    if (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(t)) return true;
-    // Allgemeines Semester-Muster (z.B. "1. Semester 2026/2027" oder "2. Semester 2027/28")
-    if (/\b[12]\.\s*Semester\s+\d{4}\s*\/\s*\d{2,4}\b/i.test(t)) return true;
-    // Typische Seitenzahlen
-    if (/^Seite\s+\d+\s*(von|\/)\s*\d+$/i.test(t)) return true;
-    return false;
-  };
-
-  console.info("[LifeOS] Patch 2/3 (Finanzen & Noten) aktiv.");
-})();
-</script>
-<!-- LIFEOS_PATCH_2_END -->
-<!-- LIFEOS_PATCH_3_START -->
-<script id="lifeos-patch-3-garmin-weather">
-(function () {
-  "use strict";
-
-  // =========================================================================
-  // 1. ZENTRALE KONFIGURATION (statt fest verdrahteter Werte im Code)
-  // =========================================================================
-  const DEFAULT_APP_CONFIG = {
-    PLAN_AB: "2026-11-26",
-    WOCHENZIEL: [
-      ["bike", "Velo", 2],
-      ["run", "Laufen", 2]
-    ],
-    RHYTHMUS_ANKER: "2026-12-14",
-    RHYTHMUS_AB: "2026-11-16",
-    WX_ORTE: [
-      { name: "Wauwil", lat: 47.1856, lon: 8.0172 },
-      { name: "Sursee", lat: 47.1725, lon: 8.1088 }
-    ]
-  };
-
-  let savedCfg = {};
-  try {
-    savedCfg = JSON.parse(localStorage.getItem("lifeos_app_config") || "{}") || {};
-  } catch (_) {
-    savedCfg = {};
-  }
-
-  window.APP_CONFIG = {
-    ...DEFAULT_APP_CONFIG,
-    ...savedCfg
-  };
-
-  window.saveAppConfig = function saveAppConfig(partial) {
-    window.APP_CONFIG = { ...window.APP_CONFIG, ...(partial || {}) };
-    try {
-      localStorage.setItem("lifeos_app_config", JSON.stringify(window.APP_CONFIG));
-      if (typeof window.showToast === "function") {
-        window.showToast("Konfiguration gespeichert.", "ok");
-      }
-    } catch (err) {
-      if (typeof window.showToast === "function") {
-        window.showToast("Konfiguration konnte nicht gespeichert werden.", "error");
-      }
-    }
-    return window.APP_CONFIG;
-  };
-
-  // =========================================================================
-  // 2. STARTSEITE vs. MONEY: Einheitliche Monatsberechnung
-  //    (berücksichtigt Splits t.sp, showTransfers und Kontofilter cfg.acc)
-  // =========================================================================
-  window.calcStartMoneyUnified = function calcStartMoneyUnified(transactions, cfg, monthPrefix) {
-    const txs = Array.isArray(transactions) ? transactions : [];
-    const options = cfg && typeof cfg === "object" ? cfg : {};
-    const showTransfers = Boolean(options.showTransfers);
-    const accFilter = options.acc && options.acc !== "all" ? String(options.acc) : null;
-    const prefix = monthPrefix || (typeof window.todayLocalISO === "function"
-      ? window.todayLocalISO().slice(0, 7)
-      : new Date().toISOString().slice(0, 7));
-
-    let income = 0;
-    let expense = 0;
-
-    for (const t of txs) {
-      if (!t || !String(t.d || t.date || "").startsWith(prefix)) continue;
-      if (accFilter && String(t.acc || "") !== accFilter) continue;
-      if (!showTransfers && (t.isTransfer || t.cat === "Transfer" || t.transfer)) continue;
-
-      if (Array.isArray(t.sp) && t.sp.length > 0) {
-        for (const s of t.sp) {
-          if (!showTransfers && (s.isTransfer || s.cat === "Transfer")) continue;
-          const a = Number(s.a ?? s.amount ?? 0);
-          if (!Number.isFinite(a)) continue;
-          if (a >= 0) income += a;
-          else expense += Math.abs(a);
-        }
-      } else {
-        const a = Number(t.a ?? t.amount ?? 0);
-        if (!Number.isFinite(a)) continue;
-        if (a >= 0) income += a;
-        else expense += Math.abs(a);
-      }
-    }
-
-    income = Math.round(income * 100) / 100;
-    expense = Math.round(expense * 100) / 100;
-    const balance = Math.round((income - expense) * 100) / 100;
-    return { income, expense, balance, month: prefix, showTransfers, accFilter };
-  };
-
-  // =========================================================================
-  // 3. WETTER: Repräsentativer WMO-Code statt blindem Math.max(...C)
-  //    (Gewichtet Häufigkeit am Tag + priorisiert nur echtes Unwetter)
-  // =========================================================================
-  window.wxPickRepresentativeCode = function wxPickRepresentativeCode(codes) {
-    const list = (Array.isArray(codes) ? codes : [])
-      .map(Number)
-      .filter((n) => Number.isFinite(n));
-    if (list.length === 0) return 0;
-
-    // Echte Unwetter (Gewitter >= 95) haben Vorrang
-    const severe = list.filter((c) => c >= 95);
-    if (severe.length > 0) return Math.max(...severe);
-
-    // Ansonsten den häufigsten Code des Tages nehmen (bei Gleichstand den höheren)
-    const counts = new Map();
-    for (const c of list) {
-      counts.set(c, (counts.get(c) || 0) + 1);
-    }
-
-    let bestCode = list[0];
-    let bestCount = -1;
-    for (const [code, count] of counts.entries()) {
-      if (count > bestCount || (count === bestCount && code > bestCode)) {
-        bestCode = code;
-        bestCount = count;
-      }
-    }
-    return bestCode;
-  };
-
-  console.info("[LifeOS] Patch 3/3 (Garmin, Startseite & Wetter) aktiv.");
-})();
-</script>
-<!-- LIFEOS_PATCH_3_END -->
 </body>
 </html>
