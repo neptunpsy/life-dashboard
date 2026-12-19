@@ -2189,8 +2189,9 @@
       const W = { green: ["Grün", "bg-emerald-400"], yellow: ["Gelb", "bg-amber-400"], red: ["Rot", "bg-rose-500"], none: ["n/a", "bg-slate-600"] }[s.warn.level];
       const t = s.t, today = calKey(new Date());
       const label = t.datum === today ? "Heute" : "Stand " + new Date(t.datum + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "numeric" });
-      const big = (name, val, sub, cls) => `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
-        <div class="text-xs text-slate-400">${name}</div>
+      const sinfo = k => (typeof window.gaScoreInfo === "function" ? window.gaScoreInfo(k) : "");
+      const big = (name, val, sub, cls, tip) => `<div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+        <div class="flex items-center justify-between gap-2"><span class="text-xs text-slate-400">${name}</span>${tip && typeof window.gaInfoBtn === "function" ? window.gaInfoBtn(tip) : ""}</div>
         <div class="text-3xl font-semibold tabular-nums mt-0.5 ${cls || "text-slate-100"}">${val == null ? "n/a" : val}</div>
         <div class="text-[11px] text-slate-400 leading-snug">${sub || ""}</div></div>`;
       const small = (name, val, unit, sub) => `<div><div class="text-xs text-slate-400">${name}</div>
@@ -2198,16 +2199,16 @@
         ${sub ? `<div class="text-[11px] text-slate-400">${sub}</div>` : ""}</div>`;
       const rd = s.rd, dz = s.dz;
       const trig = s.warn.trig.length ? `<p class="text-xs ${s.warn.level === "red" ? "text-rose-300" : "text-amber-300"}">${calEsc(s.warn.trig[0].txt)}${s.warn.trig.length > 1 ? " (+" + (s.warn.trig.length - 1) + " weitere)" : ""}</p>` : "";
-      return `<div onclick="switchTab('body')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-4 hover:border-teal-600/60">
+      return `<div onclick="if (event.target.closest('[data-ga-info-wrap]')) return; switchTab('body')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-4 hover:border-teal-600/60">
         <div class="flex items-start justify-between gap-3">
           <div><h2 class="text-sm font-medium text-teal-300">Garmin</h2><p class="text-xs text-slate-400">${label}</p></div>
           <div class="flex items-center gap-2 shrink-0"><span class="w-3.5 h-3.5 rounded-full ${W[1]}"></span><span class="text-sm">Warnsignal ${W[0]}</span></div>
         </div>${trig}
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-          ${big("Bereitschaft", rd ? rd.score : null, rd ? rd.text + (rd.capped ? " (begrenzt)" : "") : "Zu wenig Daten", stScoreCls(rd ? rd.score : null))}
-          ${big("Erholung", s.rec ? s.rec.score : null, "im Vergleich zu deinem Normalwert", stScoreCls(s.rec ? s.rec.score : null))}
-          ${big("Belastung", s.ls.score, "Letzte 7 Tage: Load " + stFmt(s.ls.sum7) + (s.rhythm && s.rhythm.aktiv ? ", " + s.rhythm.label + " (" + s.rhythm.art + ")" : ""))}
-          ${big("Disziplin", dz ? dz.score : null, dz && dz.streak != null ? dz.streak + " Wochen in Folge Ziel erreicht" : "letzte Wochen")}
+          ${big("Bereitschaft", rd ? rd.score : null, rd ? rd.text + (rd.capped ? " (begrenzt)" : "") : "Zu wenig Daten", stScoreCls(rd ? rd.score : null), sinfo("bereitschaft"))}
+          ${big("Erholung", s.rec ? s.rec.score : null, "im Vergleich zu deinem Normalwert", stScoreCls(s.rec ? s.rec.score : null), sinfo("erholung"))}
+          ${big("Belastung", s.ls.score, "Letzte 7 Tage: Load " + stFmt(s.ls.sum7) + (s.rhythm && s.rhythm.aktiv ? ", " + s.rhythm.label + " (" + s.rhythm.art + ")" : ""), "", sinfo("belastung"))}
+          ${big("Disziplin", dz ? dz.score : null, dz && dz.streak != null ? dz.streak + " Wochen in Folge Ziel erreicht" : "letzte Wochen", "", sinfo("disziplin"))}
         </div>
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
           ${small("Schlaf", t.schlaf_h != null ? stFmt(t.schlaf_h, 1) : "–", " h", t.schlaf_score != null ? "Garmin-Score " + t.schlaf_score : "")}
@@ -2795,7 +2796,7 @@
             color: rgb(226 232 240); font-size: 0.75rem; font-weight: 400;
             font-style: normal; font-family: system-ui, -apple-system, sans-serif;
             line-height: 1.4; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
-            pointer-events: none; text-align: left;
+            pointer-events: none; text-align: left; white-space: pre-line;
           }
           .ga-info-wrap.is-open .ga-info-pop { display: block; }
         `;
@@ -3043,7 +3044,7 @@
       }
       const base = refs.length >= 2 ? avg(refs) : null;
       const score = (base && base > 0) ? clamp(Math.round(50 * sum7 / (base * f7)), 0, 100) : null;
-      return { sum7, acwr, acwrRaw, score, f7 };
+      return { sum7, acwr, acwrRaw, score, f7, base };
     }
 
     // Erholung (0-100): jeder Wert gegen die eigene Baseline der letzten 28 Tage
@@ -3064,8 +3065,10 @@
       const add = (k, w, s) => { if (s != null) comps.push({ k, w, s }); };
       add("HRV", 35, zs(t.hrv, "hrv", false));
       add("Ruhepuls", 20, zs(t.ruhepuls, "ruhepuls", true));
-      // Schlaf: Garmin-Score; nur wenn er fehlt, intern aus der Dauer geschaetzt (wird nie angezeigt)
-      const sl = t.schlaf_score != null ? t.schlaf_score : (t.schlaf_h != null ? Math.min(100, Math.round(t.schlaf_h / SCHLAF_ZIEL * 100)) : null);
+      // PATCH11_V1: Schlaf wie alle anderen Werte relativ zu den letzten 28 Tagen (50 = wie ueblich).
+      // Garmin-Schlafscore, fehlt er: Schlafdauer. Absoluter Schlafmangel steht im Warnsignal.
+      let sl = zs(t.schlaf_score, "schlaf_score", false);
+      if (sl == null) sl = zs(t.schlaf_h, "schlaf_h", false);
       add("Schlaf", 25, sl);
       const yd = addDays(t.datum, -1), y = (days[idx - 1] && days[idx - 1].datum === yd) ? days[idx - 1] : null;
       if (y) add("Stress", 10, zs(y.stress, "stress", true));
@@ -3077,7 +3080,7 @@
       }
       if (comps.length < 2) return null;
       const wsum = comps.reduce((a, c) => a + c.w, 0);
-      return { score: Math.round(comps.reduce((a, c) => a + c.s * c.w, 0) / wsum), parts: comps.map(c => c.k) };
+      return { score: Math.round(comps.reduce((a, c) => a + c.s * c.w, 0) / wsum), parts: comps.map(c => c.k), comps: comps.map(c => ({ k: c.k, w: c.w, s: c.s })) };  /* PATCH10_V1 */
     }
     function recs(p) { return p.recs || (p.recs = p.days.map((_, i) => recovery(p, i))); }
 
@@ -3287,7 +3290,7 @@
       if (rr.length >= 2) {
         evaluated++;
         const a = avg(rr);
-        if (a < 40) add(a < 25 ? 2 : 1, "Erholung seit mehreren Tagen niedrig (Schnitt " + Math.round(a) + ").");
+        if (a < 40 && !trig.some(x => /^(HRV|Ruhepuls|Schlaf) /.test(x.txt))) add(a < 25 ? 2 : 1, "Erholung seit mehreren Tagen niedrig (Schnitt " + Math.round(a) + ").");
       }
       const mood = readLocal("mood", {}) || {}, today = todayStr();
       const end = mood[today] != null ? today : addDays(today, -1);
@@ -3443,11 +3446,11 @@
       const list = w.trig.length
         ? `<ul class="space-y-1.5">${w.trig.map(x => `<li class="text-sm flex gap-2"><span class="mt-1.5 w-2 h-2 rounded-full shrink-0 ${x.pts === 2 ? "bg-rose-500" : "bg-amber-400"}"></span><span>${esc(x.txt)}</span></li>`).join("")}</ul>`
         : (w.evaluated ? note("Keine Auffälligkeiten bei " + w.evaluated + " geprüften Werten.") : "");
-      return card("Warnsignal", "Prüft HRV, Ruhepuls, Schlaf, Belastung, Erholung und Check-in. Orientierungswert, keine medizinische Aussage.",
+      return card("Warnsignal", "Prüft HRV, Ruhepuls, Schlaf, Belastung, Erholung und Check-in. Die Erholung zählt nur zusätzlich, wenn nicht schon HRV, Ruhepuls oder Schlaf auslösen. Orientierungswert, keine medizinische Aussage.",
         `<div class="flex items-center gap-3"><span class="w-5 h-5 rounded-full ${meta[1]}"></span><div><div class="text-2xl font-semibold">${meta[0]}</div><div class="text-xs text-slate-400">${meta[2]}</div></div></div>${list}`);
     }
     function readyCard(rd, fs) {
-      const tip = "Erholung 50 %, Form 25 %, Check-in 25 %. Gibt eine Empfehlung für heute." + (fs ? " Form = Fitness minus Ermüdung (" + fmtDe(fs.form, 0) + ")." : "");
+      const tip = window.gaScoreInfo("bereitschaft") + (fs ? "\n\nForm heute: " + fmtDe(fs.form, 0) + " (Fitness minus Ermüdung)." : "");
       const inner = rd
         ? `<div class="flex items-end gap-3"><div class="text-4xl font-semibold tabular-nums">${rd.score}</div><div class="pb-1"><div class="text-base font-medium">${rd.text}</div>${rd.capped ? `<div class="text-xs text-amber-300">Durch das Warnsignal begrenzt.</div>` : ""}</div></div>
            <p class="text-xs text-slate-400">${rd.comps.map(c => c.k + " " + c.s).join(", ")}</p>`
@@ -3476,7 +3479,7 @@
         </div>
         <div class="space-y-2">${curHtml}${pastHtml}${ausHtml}</div>
         ${rows ? `<div class="space-y-2"><p class="text-sm font-medium text-slate-200">Offene Reflexion</p>${rows}</div>` : ""}`;
-      return card("Disziplin", "Wochenziel " + ziel + ", egal an welchem Tag (Einheiten ab " + TRAININGSTAG_MIN + " Minuten, Garmin-Daten). Sportarten ohne Wochenziel zählen nicht. Erfüllung 75 %, Serie 25 %. Eine Woche mit Ausnahme (krank, Ferien) wird nicht bewertet. Gilt ab " + dmyy(PLAN_AB) + ".", inner,
+      return card("Disziplin", window.gaScoreInfo("disziplin") + "\n\nDas Wochenziel gilt egal an welchem Tag (Garmin-Daten). Sportarten ohne Wochenziel zählen nicht. Eine Woche mit Ausnahme (krank, Ferien) kannst du pro Woche setzen.", inner,
         dz.pending.length ? `<span class="text-xs px-2 py-0.5 rounded-full border border-amber-500/50 text-amber-300">${dz.pending.length} offen</span>` : "");
     }
 
@@ -3524,8 +3527,42 @@
         const mood = moodScore(mm[today]) != null ? moodScore(mm[today]) : moodScore(mm[t.datum]);
         const rec = recs(p)[ti], rd = readiness(rec, fs, mood, warn);
         const dz = disziplin(p, [], today);
-        return { t, rec, rd, warn, ls, dz, rhythm: rhythmInfo(today) };
+        return { t, rec, rd, warn, ls, dz, fs, rhythm: rhythmInfo(today) };
       } catch (e) { console.error("Garmin-Zusammenfassung:", e); return null; }
+    };
+    // PATCH11_V1: Tages-Load wie in den Scores (Garmin-Wert, sonst geschaetzt), fuer den Assistenten
+    window.gaDayLoads = function () { try { applySettings(); const p = prep(); return p ? p.loadByDay : null; } catch (e) { return null; } };
+    // PATCH12_V1: Erklaertexte der vier Scores (Bedeutung, Normalwert, Aufbau). Ein Ort fuer Garmin-Tab, Startseite und Assistent.
+    window.gaScoreInfo = function (key, part) {
+      try { applySettings(); } catch (e) {}
+      let ziel = "", ab = "", minD = 20;
+      try { ziel = WOCHENZIEL.map(w => w[2] + "× " + w[1]).join(" und "); ab = dmyy(PLAN_AB); minD = TRAININGSTAG_MIN; } catch (e) {}
+      const I = {
+        erholung: {
+          was: "Wie erholt du heute bist, aus der letzten Nacht und dem gestrigen Tag.",
+          normal: "50 = wie bei dir üblich (Schnitt deiner letzten 28 Tage). Ab 67 gut (grün), 40 bis 66 normal, unter 40 tief (orange). 75 heisst: eine typische Schwankung besser als sonst, 25: eine schlechter.",
+          aufbau: "HRV 35 %, Schlaf 25 %, Ruhepuls 20 %, Stress von gestern 10 %, Load von gestern 10 %. Jeder Wert wird mit deinen letzten 28 Tagen verglichen. Tieferer Ruhepuls, weniger Stress und weniger Load gestern sind besser. Fehlt ein Wert, zählen die übrigen (mind. 2)."
+        },
+        belastung: {
+          was: "Wie viel du in den letzten 7 Tagen trainiert hast (Garmin-Load), verglichen mit dem, was du üblicherweise machst. Das ist keine Note: hoch ist in einer Belastungswoche gewollt.",
+          normal: "50 = erwartete Belastung. 75 = die Hälfte mehr als üblich, 100 = doppelt so viel, 25 = halb so viel. Faustregel: 40 bis 60 wie geplant, über 70 deutlich mehr als üblich, unter 30 deutlich weniger.",
+          aufbau: "50 × Load der letzten 7 Tage ÷ (Referenz × Rhythmusfaktor), begrenzt auf 0 bis 100. Referenz = Schnitt deiner letzten abgeschlossenen Belastungswochen (bis zu 6, mind. 2). In Erholungswochen (3+1) wird weniger erwartet. Dazu das Akut/Chronisch-Verhältnis: 1,00 = wie geplant, über 1,3 hoch, unter 0,8 niedrig."
+        },
+        bereitschaft: {
+          was: "Wie bereit du heute fürs Training bist, mit einer Empfehlung für heute.",
+          normal: "Ein durchschnittlicher Tag liegt bei etwa 56, nicht bei 50: Bei Erholung 50, Form 50 und Stimmung «gut» (zählt 75) kommt das heraus. Empfehlung: ab 75 hart möglich, 55 bis 74 normal trainieren, 35 bis 54 locker, darunter Pause oder sehr locker. Farbe: grün ab 67, orange unter 40. Ein gelbes Warnsignal begrenzt auf «normal», ein rotes auf «locker».",
+          aufbau: "Erholung 50 %, Form 25 %, Check-in 25 %. Form = Fitness (Load-Schnitt über ca. 42 Tage) minus Ermüdung (ca. 7 Tage), 50 = ausgeglichen. Check-in = deine Stimmung heute: super 100, gut 75, mittel 50, müde 25. Fehlt ein Teil, zählen die anderen (mind. 2)."
+        },
+        disziplin: {
+          was: "Wie konsequent du deine Wochenziele erfüllst. Es zählt nicht, wie hart oder gut du trainierst.",
+          normal: "100 = Ziele in den letzten Wochen erreicht und mindestens 4 Wochen in Folge. Ziele erreicht, aber noch keine Serie: 75. Nur etwa die Hälfte der Ziele: rund 40. Mehr als das Ziel gibt keine Zusatzpunkte.",
+          aufbau: "75 % Erfüllung + 25 % Serie. Erfüllung: Einheiten pro Woche gegen dein Ziel (" + ziel + "), die letzten 4 abgeschlossenen Wochen zählen 40 / 30 / 20 / 10 %. Serie: Wochen in Folge mit erreichtem Ziel, voll bei 4. Es zählen Einheiten ab " + minD + " Minuten. Erholungs- und Ausnahmewochen werden nicht bewertet. Gilt ab " + ab + "."
+        }
+      };
+      const x = I[key];
+      if (!x) return "";
+      if (part) return x[part] || "";
+      return "Bedeutung: " + x.was + "\nNormal: " + x.normal + "\nAufbau: " + x.aufbau;
     };
     // GARMIN_START_SUMMARY_END
     // GARMIN_SCORES_END
@@ -3610,8 +3647,8 @@
         const rAvg = avg(recs(p).slice(Math.max(0, ti - 7), ti).map(r => r && r.score));
         const recCls = rec ? (rec.score >= 67 ? "text-emerald-400" : rec.score < 40 ? "text-amber-400" : "text-slate-100") : "text-slate-500";
         const acwrTxt = ls.acwr == null ? "" : `, Akut/Chronisch ${fmtDe(ls.acwr, 2)} (${ls.acwr > 1.3 ? "hoch" : ls.acwr < 0.8 ? "niedrig" : "ok"})`;
-        const recTip = rec ? ("Erholung aus " + rec.parts.join(", ") + (rAvg != null ? ", Ø 7 Tage " + Math.round(rAvg) : "")) : "Zu wenig Daten (mind. 2 Werte und 14 Tage Verlauf).";
-        const loadTip = `Letzte 7 Tage: Load ${fmtInt(ls.sum7)}${acwrTxt}. 50 = erwartete Belastung im 3+1-Rhythmus; Akut/Chronisch ist auf den Rhythmus bereinigt (1,00 = wie geplant). Heute: ${rhythmText(last)}.`;
+        const recTip = window.gaScoreInfo("erholung") + (rec ? "\n\nHeute berücksichtigt: " + rec.parts.join(", ") + (rAvg != null ? ". Ø der letzten 7 Tage: " + Math.round(rAvg) + "." : ".") : "\n\nZu wenig Daten (mind. 2 Werte und 14 Tage Verlauf).");
+        const loadTip = window.gaScoreInfo("belastung") + `\n\nJetzt: Load der letzten 7 Tage ${fmtInt(ls.sum7)}${acwrTxt}. Heute: ${rhythmText(last)}.`;
         const hero = `<div class="grid grid-cols-2 gap-2">
           <div class="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
             <div class="flex items-center justify-between gap-2"><span class="text-xs text-slate-400">Erholung</span>${gaInfoBtn(recTip)}</div>
@@ -4276,6 +4313,8 @@
   // Der API-Schluessel bleibt nur auf diesem Geraet (localStorage), er wird nie in die Cloud synchronisiert.
   const LS_CFG = "lifeosmeta_gemini", LS_CHAT = "lifeosmeta_insight_chat";
   const DAYS = 90, DEFAULT_MODEL = "gemini-3.8-flash", FALLBACK_MODEL = "gemini-3.5-flash-lite";
+  // PATCH9_V1: DAYS (90) = aktueller Zustand + Zusammenfassung; CTX_DAYS = was Gemini insgesamt sehen darf
+  const CTX_DAYS = 360;
   const MOODN = { super: 4, ok: 3, mittel: 2, muede: 1 };
   const MOODL = ["", "m\u00fcde", "mittel", "gut", "super"];
   // [Name, Einheit, Nachkommastellen]
@@ -4295,7 +4334,9 @@
     "Du bist mein pers\u00f6nlicher Assistent und Daten-Coach im Life-Dashboard. Antworte auf Deutsch, in Du-Form, locker und klar.",
     "Grundlage sind ausschliesslich die Daten unten (Tagestabelle der letzten Tage, Pr\u00fcfungen, Ausgaben, Messwerte, bereits gefundene Zusammenh\u00e4nge). Erfinde nichts. Fehlt etwas, sag es.",
     "Wenn ich nach Zusammenh\u00e4ngen, Mustern oder Vergleichen frage: rechne es mit dem Code-Werkzeug aus den Tabellendaten nach (Korrelationen, Mittelwerte mit/ohne, verz\u00f6gerte Effekte) und nenne Zahlen, Anzahl Tage (n) und St\u00e4rke.",
-    "Die Datenbasis ist klein: weise bei schwachen oder zuf\u00e4lligen Mustern darauf hin. Korrelation ist keine Ursache.",
+    "Die Datenbasis ist begrenzt: weise bei schwachen oder zuf\u00e4lligen Mustern darauf hin. Korrelation ist keine Ursache.",
+    "Zeitfenster: F\u00fcr \u00abwie geht es mir gerade\u00bb, aktuelle Form und Tipps z\u00e4hlen die letzten 30 bis 90 Tage (TAGESTABELLE). ÜBERSICHT, MONATSMITTEL und ÄLTERE TAGE (bis zu 360 Tage, gleiche Spalten, f\u00fcr die Analyse mit der Tabelle zusammenf\u00fcgbar) sind f\u00fcr Vergleiche mit fr\u00fcher, Jahreszeiten, Langzeittrends und Zusammenh\u00e4nge mit mehr Tagen. W\u00e4hle den Zeitraum selbst: kurz f\u00fcr den aktuellen Zustand, lang f\u00fcr Muster, und nenne bei Zahlen den benutzten Zeitraum. Basiswerte wie HRV und Ruhepuls driften \u00fcber ein Jahr: vergleiche aktuelle Werte mit den letzten 90 Tagen und nicht mit dem Jahresschnitt, ausser es geht ausdr\u00fccklich um die Langzeitentwicklung.",
+    "SCORES: Der Abschnitt SCORES HEUTE enth\u00e4lt die vier Kennzahlen der App (Belastung, Disziplin, Erholung, Bereitschaft) mit Einzelwerten, Gewichten und Formel. Erkl\u00e4re sie genau so, wie die App sie berechnet, rechne sie nicht anders nach und nenne bei \u00abwarum ist X so\u00bb die Einzelteile, die den Wert treiben. Beachte die Abh\u00e4ngigkeiten (Bereitschaft baut auf Erholung und Form auf, das Warnsignal begrenzt sie). Es gibt nur den heutigen Stand: f\u00fcr \u00abwie war es letzte Woche\u00bb nimmst du die Rohwerte der Tabelle und sagst, dass es kein Score-Verlauf ist.",
     "Keine medizinischen Diagnosen oder Behandlungsempfehlungen. Training und Alltag darfst du einordnen und Ideen zum Ausprobieren geben.",
     "Fasse dich kurz (meist unter 150 W\u00f6rter), nutze h\u00f6chstens kurze Listen. Geldbetr\u00e4ge in CHF.",
     "Stimmung: 1 = m\u00fcde, 2 = mittel, 3 = gut, 4 = super. Wochentag wd: 0 = Montag ... 6 = Sonntag.",
@@ -4361,6 +4402,8 @@
       r.train_min += num(a.dauer_min) || 0; r.load += num(a.load) || 0; r.n_act++;
       if (typeof a.start === "string" && a.start.length >= 13) { anyStart = true; if (Number(a.start.slice(11, 13)) >= 17) r.evening = 1; }
     });
+    // PATCH11_V1: gleicher Tages-Load wie in den Scores (inkl. geschaetzter Werte)
+    try { const dl = (typeof window.gaDayLoads === "function") ? window.gaDayLoads() : null; if (dl && typeof dl.get === "function") rows.forEach(r => { r.load = dl.get(r.d) || 0; }); } catch (e) {}
     rows.forEach((r, i) => {
       if (anyStart && r.evening == null) r.evening = 0;
       if (i >= 6) { let s = 0; for (let k = i - 6; k <= i; k++) s += rows[k].load; r.load7 = s; }
@@ -4540,12 +4583,93 @@
     };
   }
 
+  /* PATCH9_V1 */
+  // Gestaffelter Kontext: Uebersicht + Monatsmittel + aktuelle 90 Tage + aeltere Tage
+  const P9_MET = [["sleep", "schlaf_h", 1], ["hrv", "hrv", 0], ["rhr", "ruhepuls", 0], ["stress", "stress", 0], ["steps", "schritte", 0], ["train_min", "training_min", 0], ["mood", "stimmung", 1]];
+  const p9avg = (a, k) => { const v = a.map(r => r[k]).filter(x => x != null && isFinite(x)); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+  const p9sum = (a, k) => { const v = a.map(r => r[k]).filter(x => x != null && isFinite(x)); return v.length ? v.reduce((s, x) => s + x, 0) : null; };
+  const p9f = (v, d) => v == null ? "\u2013" : String(Math.round(v * Math.pow(10, d)) / Math.pow(10, d));
+  function ctxStats(R) {
+    if (R.length < 14) return "";
+    const w30 = R.slice(-30), w90 = R.slice(-DAYS);
+    let out = "\u00dcBERSICHT (\u00d8 der Tage mit Daten, bei training_min \u00d8 pro Tag inkl. Ruhetage; vom Code berechnet; Zeitraum " + R[0].d + " bis " + R[R.length - 1].d + ", " + R.length + " Tage):";
+    P9_MET.forEach(m => {
+      const nAll = R.filter(r => r[m[0]] != null && (m[0] !== "train_min" || r.train_min > 0)).length;
+      out += "\n" + m[1] + ": letzte 30 Tage " + p9f(p9avg(w30, m[0]), m[2]) + " | letzte " + DAYS + " Tage " + p9f(p9avg(w90, m[0]), m[2]) + " | ganzer Zeitraum " + p9f(p9avg(R, m[0]), m[2]) + " (" + (m[0] === "train_min" ? "Trainingstage: " : "Tage mit Daten: ") + nAll + ")";
+    });
+    const mon = {};
+    R.forEach(r => { const k = r.d.slice(0, 7); (mon[k] = mon[k] || []).push(r); });
+    const keys = Object.keys(mon).sort().slice(-13);
+    if (keys.length >= 2) {
+      out += "\n\nMONATSMITTEL (\u00d8 pro Tag mit Daten; Summe f\u00fcr Load und Ausgaben; n = Tage im Monat mit Schlaf- oder Trainingsdaten):";
+      keys.forEach(k => {
+        const a = mon[k], n = a.filter(r => r.sleep != null || r.train_min > 0).length;
+        let line = k + ": " + P9_MET.map(m => m[1] + " " + p9f(p9avg(a, m[0]), m[2])).join(", ");
+        line += ", load_summe " + p9f(p9sum(a, "load"), 0);
+        const sp = p9sum(a, "spend"); if (sp != null) line += ", ausgaben_summe_chf " + p9f(sp, 0);
+        out += "\n" + line + " (n=" + n + ")";
+      });
+    }
+    return out;
+  }
+  // PATCH10_V1: Scores fuer Gemini + Auswahl, wann aeltere Tage mitgehen
+  let ctxLong = true;
+  const LONG_RE = /sommer|winter|fr(\u00fc|ue)hling|herbst|jahr|monat|saison|jahreszeit|fr(\u00fc|ue)her|langfrist|verlauf|entwicklung|vergleich|seit |insgesamt|gesamt|rekord|januar|februar|m\u00e4rz|maerz|april|mai\b|juni|juli|august|september|oktober|november|dezember|vor \d+ (wochen|monaten)/i;
+  function scoresText() {
+    let S = null; try { S = (typeof window.gaStartSummary === "function") ? window.gaStartSummary() : null; } catch (e) {}
+    if (!S) return "";
+    const R = v => v == null || !isFinite(v) ? "\u2013" : String(Math.round(v));
+    const D = (v, d) => v == null || !isFinite(v) ? "\u2013" : String(Math.round(v * Math.pow(10, d)) / Math.pow(10, d));
+    const cl = a => (a || []).map(c => c.k + " " + R(c.s) + " (Gewicht " + c.w + ")").join(", ");
+    const o = ["SCORES HEUTE (von der App berechnet, jeweils 0 bis 100; nur der heutige Stand, kein Verlauf der Scores):"];
+    const t = S.t || {};
+    if (S.rec) {
+      o.push("ERHOLUNG " + R(S.rec.score) + " (50 = dein Normalwert der letzten 28 Tage, h\u00f6her = besser erholt). Daten vom " + (t.datum || "heute") + ": HRV " + D(t.hrv, 0) + " ms, Ruhepuls " + D(t.ruhepuls, 0) + " bpm, Schlaf " + D(t.schlaf_h, 1) + " h" + (t.schlaf_score != null ? " (Garmin-Schlafscore " + R(t.schlaf_score) + ")" : "") + ". Einzelwerte: " + (S.rec.comps ? cl(S.rec.comps) : (S.rec.parts || []).join(", ")) + ". Aufbau: gewichteter Schnitt aus HRV 35, Ruhepuls 20 (tiefer = besser), Schlaf 25, Stress von gestern 10, Load von gestern 10 (mehr als \u00fcblich = schlechter); fehlt ein Wert, z\u00e4hlen die \u00fcbrigen. Alle f\u00fcnf Werte sind relativ zu den letzten 28 Tagen (50 = wie \u00fcblich, \u00b12 Standardabweichungen = 0 bis 100). Der Schlaf wird mit dem Garmin-Schlafscore bewertet (fehlt er, mit der Schlafdauer), ebenfalls gegen die eigenen 28 Tage. Absoluter Schlafmangel steckt nicht in der Erholung, sondern im Warnsignal (7-Tage-Schnitt gegen das Schlafziel).");
+    } else o.push("ERHOLUNG: zu wenig Daten (mind. 2 Werte und 14 Tage Verlauf).");
+    if (S.fs) {
+      o.push("FORM (Zwischenwert f\u00fcr Bereitschaft) " + R(S.fs.score) + ": Fitness (Load-Schnitt \u00fcber ca. 42 Tage) " + R(S.fs.ctl) + ", Erm\u00fcdung (ca. 7 Tage) " + R(S.fs.atl) + ", Form = Fitness minus Erm\u00fcdung = " + R(S.fs.form) + ". Score = 50 + 100 \u00d7 Form / Fitness (50 = ausgeglichen, tiefer = m\u00fcde, h\u00f6her = frisch).");
+    }
+    if (S.ls) {
+      const rh = S.rhythm && S.rhythm.aktiv ? " Rhythmus heute: " + S.rhythm.label + " (" + S.rhythm.art + ")." : "";
+      o.push("BELASTUNG " + R(S.ls.score) + " (50 = erwartete Belastung, 100 = doppelt so viel wie \u00fcblich; sagt nichts \u00fcber gut oder schlecht): Load der letzten 7 Tage " + R(S.ls.sum7) + (S.ls.base != null ? ", Referenz = \u00d8 der letzten abgeschlossenen Belastungswochen " + R(S.ls.base) : "") + (S.ls.acwr != null ? ", Akut/Chronisch-Verh\u00e4ltnis " + D(S.ls.acwr, 2) + " (1.00 = wie geplant, rhythmusbereinigt)" : "") + "." + rh + " Formel: 50 \u00d7 Load7 / (Referenz \u00d7 Rhythmusfaktor), begrenzt auf 0 bis 100.");
+    } else o.push("BELASTUNG: zu wenig Daten.");
+    if (S.warn) {
+      const lv = { green: "gr\u00fcn", yellow: "gelb", red: "rot", none: "keine Bewertung" }[S.warn.level] || S.warn.level;
+      o.push("WARNSIGNAL " + lv + " (" + S.warn.pts + " Punkte; ab 2 gelb, ab 4 rot): " + (S.warn.trig && S.warn.trig.length ? S.warn.trig.map(x => x.txt).join(" ") : "keine Auff\u00e4lligkeiten") + " Gepr\u00fcft werden HRV (7-Tage-Schnitt), Ruhepuls (3 Tage), Schlaf (7 Tage), Akut/Chronisch, Erholung (3 Tage, z\u00e4hlt nur zus\u00e4tzlich, wenn nicht schon HRV, Ruhepuls oder Schlaf ausl\u00f6sen) und Check-in (3 Tage m\u00fcde).");
+    }
+    if (S.rd) {
+      o.push("BEREITSCHAFT " + R(S.rd.score) + " \u2192 Empfehlung \u00ab" + S.rd.text + "\u00bb" + (S.rd.capped ? " (vom Warnsignal begrenzt)" : "") + ". Einzelteile: " + cl(S.rd.comps) + ". Aufbau: Erholung 50 %, Form 25 %, Check-in 25 % (Check-in = heutige Stimmung: super 100, gut 75, mittel 50, m\u00fcde 25; fehlt sie, z\u00e4hlen die anderen). Ab 75 hart m\u00f6glich, ab 55 normal, ab 35 locker, darunter Pause. Warnsignal gelb begrenzt auf normal, rot auf locker.");
+    } else o.push("BEREITSCHAFT: zu wenig Daten (braucht mind. zwei von Erholung, Form, Check-in).");
+    if (S.dz && S.dz.score != null) {
+      const wk = r => "KW " + r.kw + ": " + (r.parts || []).map(p => p.n + " " + p.c + "/" + p.z).join(", ");
+      const cur = S.dz.cur ? "laufende Woche (" + wk(S.dz.cur) + (S.dz.cur.ausn ? ", Erholungs- oder Ausnahmewoche, nicht bewertet" : "") + ")" : "";
+      o.push("DISZIPLIN " + R(S.dz.score) + ": Erf\u00fcllung " + R((S.dz.erf || 0) * 100) + " %, Serie " + S.dz.streak + " Wochen in Folge mit erreichtem Ziel (Serienanteil " + R((S.dz.serie || 0) * 100) + " %). Abgeschlossene Wochen (neueste zuerst): " + (S.dz.weeks || []).map(wk).join(" | ") + (cur ? "; " + cur : "") + ". Aufbau: 75 % Erf\u00fcllung + 25 % Serie. Erf\u00fcllung = gewichteter Schnitt der letzten bis zu 4 Wochen (40/30/20/10 %), pro Woche der \u00d8 \u00fcber die Sportarten von min(Einheiten / Wochenziel, 1). Serie = Wochen in Folge mit erreichtem Ziel, maximal 4. Erholungs- und Ausnahmewochen z\u00e4hlen nicht, die laufende Woche erst, wenn das Ziel erreicht ist.");
+    } else o.push("DISZIPLIN: noch keine bewertete Woche.");
+    try { if (typeof window.gaScoreInfo === "function") o.push("EINORDNUNG (so erkl\u00e4rt die App die Werte dem Nutzer, bleib dabei):\n" + [["Erholung", "erholung"], ["Belastung", "belastung"], ["Bereitschaft", "bereitschaft"], ["Disziplin", "disziplin"]].map(k => k[0] + ": " + window.gaScoreInfo(k[1], "normal")).join("\n")); } catch (e) {}
+    o.push("ABH\u00c4NGIGKEITEN: Bereitschaft baut auf Erholung, Form und Check-in auf und wird vom Warnsignal begrenzt. Das Warnsignal nutzt selbst Erholung, HRV, Ruhepuls, Schlaf, Belastung und Check-in. Form kommt aus dem Load-Verlauf wie Belastung. Disziplin h\u00e4ngt nur an den Trainingseinheiten und den Wochenzielen.");
+    return o.join("\n");
+  }
+
+  function ctxTables(rows, head, lines) {
+    const has = r => r.sleep != null || r.hrv != null || r.rhr != null || r.stress != null || r.steps != null || r.mood != null || r.train_min > 0;
+    let first = rows.findIndex(has); if (first < 0) first = 0;
+    const R = rows.slice(first), L = lines.slice(first);
+    const nRec = Math.min(DAYS, R.length), cut = R.length - nRec;
+    let out = "";
+    const st = ctxStats(R);
+    if (st) out += st + "\n\n";
+    out += "TAGESTABELLE (CSV, letzte " + nRec + " Tage, aktueller Zustand; leer = keine Daten):\n" + head.join(",") + "\n" + L.slice(cut).join("\n");
+    if (cut > 0 && !ctxLong) out += "\n\n\u00c4LTERE TAGE: weitere " + cut + " Tage (" + R[0].d + " bis " + R[cut - 1].d + ") liegen vor, wurden f\u00fcr diese Frage aber nicht mitgeschickt (siehe \u00dcBERSICHT und MONATSMITTEL). Brauchst du sie f\u00fcr eine genaue Antwort, sag das kurz und schlage vor, die Frage als Analysefrage zu stellen.";
+    else if (cut > 0) out += "\n\n\u00c4LTERE TAGE (CSV, " + R[0].d + " bis " + R[cut - 1].d + ", " + cut + " Tage; gleiche Spalten wie die TAGESTABELLE, f\u00fcr Vergleiche, Jahreszeiten und Zusammenh\u00e4nge \u00fcber l\u00e4ngere Zeit):\n" + head.join(",") + "\n" + L.slice(0, cut).join("\n");
+    return out;
+  }
+
   // ---------- Kontext fuer Gemini ----------
   function buildContext(rows, fnd) {
     const col = [["d", 0], ["wd", 0], ["sleep", 1], ["hrv", 0], ["rhr", 0], ["stress", 0], ["steps", 0], ["train_min", 0], ["load", 0], ["evening", 0], ["mood", 0], ["spend", 0], ["cal", 0], ["exam_near", 0]];
     const head = ["datum", "wd", "schlaf_h", "hrv", "ruhepuls", "stress", "schritte", "training_min", "load", "abendtraining", "stimmung", "ausgaben_chf", "termine", "pruefung_in_sicht"];
     const lines = rows.map(r => col.map(c => { const v = r[c[0]]; return v == null ? "" : (typeof v === "number" ? String(Math.round(v * 10) / 10) : v); }).join(","));
-    let out = "Heute ist " + ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][wd(today())] + ", " + today() + ".\n\nTAGESTABELLE (CSV, letzte " + DAYS + " Tage; leer = keine Daten):\n" + head.join(",") + "\n" + lines.join("\n");
+    let out = "Heute ist " + ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][wd(today())] + ", " + today() + ".\n\n" + ctxTables(rows, head, lines);
     const ex = getExams().sort((a, b) => a.date < b.date ? -1 : 1);
     if (ex.length) out += "\n\nPR\u00dcFUNGEN/NOTEN (Fach; Datum; Titel; Note; Klassenschnitt):\n" + ex.map(e => [e.subject, e.date, e.title, e.grade == null ? "offen" : e.grade, e.avg == null ? "" : e.avg].join("; ")).join("\n");
     try {
@@ -4553,10 +4677,10 @@
       if (ce.length) out += "\n\nPRÜFUNGEN IM KALENDER (Fach; Datum; Zeit; Titel; Kalender):\n" + ce.map(e => [e.subject || e.code || "", e.date, e.time || "ganztägig", e.title, e.cal].join("; ")).join("\n");
     } catch (e) {}
     let tx = []; try { tx = readLocal("fd_tx", []) || []; } catch (e) {}
-    const from = addD(today(), -(DAYS - 1)), cats = {};
-    tx.forEach(x => { if (x && typeof x.d === "string" && x.d >= from && x.cat !== "Geldtransfer" && num(x.a) < 0) cats[x.cat || "Sonstiges"] = (cats[x.cat || "Sonstiges"] || 0) + -x.a; });
-    const ck = Object.keys(cats).sort((a, b) => cats[b] - cats[a]).slice(0, 10);
-    if (ck.length) out += "\n\nAUSGABEN NACH KATEGORIE (CHF, letzte " + DAYS + " Tage):\n" + ck.map(k => k + ": " + Math.round(cats[k])).join("\n");
+    const from = addD(today(), -(DAYS - 1)), fromAll = addD(today(), -(CTX_DAYS - 1)), cats = {}, catsAll = {};
+    tx.forEach(x => { if (x && typeof x.d === "string" && x.d >= fromAll && x.cat !== "Geldtransfer" && num(x.a) < 0) { const kk = x.cat || "Sonstiges"; catsAll[kk] = (catsAll[kk] || 0) + -x.a; if (x.d >= from) cats[kk] = (cats[kk] || 0) + -x.a; } });
+    const ck = Object.keys(catsAll).sort((a, b) => catsAll[b] - catsAll[a]).slice(0, 10);
+    if (ck.length) out += "\n\nAUSGABEN NACH KATEGORIE (CHF; letzte " + DAYS + " Tage / letzte " + CTX_DAYS + " Tage):\n" + ck.map(k => k + ": " + Math.round(cats[k] || 0) + " / " + Math.round(catsAll[k])).join("\n");
     let J = null; try { J = readLocal("journal", null); } catch (e) {}
     const jr = (J && Array.isArray(J.entries)) ? J.entries.filter(e => e && typeof e.value === "number").sort((a, b) => a.date < b.date ? -1 : 1).slice(-40) : [];
     if (jr.length) out += "\n\nLEISTUNGSJOURNAL (Datum; Typ; Wert):\n" + jr.map(e => e.date + "; " + e.type + "; " + e.value).join("\n");
@@ -4567,6 +4691,7 @@
       const up = calEvents().filter(e => e.en >= now && e.s <= hz).slice(0, 40);
       if (up.length) out += "\n\nKOMMENDE TERMINE (n\u00e4chste 3 Wochen; Datum; Zeit; Titel; Kalender):\n" + up.map(e => [calKey(e.s), e.allDay ? "ganzt\u00e4gig" : calHM(e.s) + "\u2013" + calHM(e.en), (e.title || "") + (isExamEvent(e) ? " [PRÜFUNG]" : ""), e.cal || ""].join("; ")).join("\n");
     } catch (e) {}
+    try { const sc = scoresText(); if (sc) out += "\n\n" + sc; } catch (e) {}
     const notes = readNotes();
     if (notes.length) out += "\n\nGEMERKTE NOTIZEN (vom Nutzer gewünscht):\n" + notes.map(n => "- " + n.text + " (" + n.date + ")").join("\n");
     return out;
@@ -4733,7 +4858,7 @@
   async function callGemini(c, system, contents, withTools) {
     const body = { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 0.7 } };
     if (withTools) body.tools = [{ codeExecution: {} }];
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 90000);
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 120000);
     try {
       const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(c.model) + ":generateContent", {
         method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": c.key }, body: JSON.stringify(body), signal: ctl.signal });
@@ -4788,8 +4913,9 @@
   }
 
   async function ask(history) {
-    const c = cfg(), rows = getTable(), fnd = getFindings();
+    const c = cfg(), rows = getTable(CTX_DAYS), fnd = getFindings();
     const useTools = needTools(history, c.tools); lastVia = "";
+    { const lq = history.filter(m => m.role === "user").slice(-1)[0]; ctxLong = useTools || LONG_RE.test(String((lq && (lq.q || lq.text)) || "")); }
     const system = systemPrompt() + "\n\n" + buildContext(rows, fnd) + (useTools ? "" : "\n\nHINWEIS: F\u00fcr diese Frage ist das Code-Werkzeug nicht aktiv. Rechne nur Einfaches im Kopf, nenne keine Zahlen, die du nicht direkt aus den Daten ablesen kannst, und schlage bei echten Mustern vor, die Frage als Analysefrage zu stellen (z. B. \u201eWas h\u00e4ngt mit \u2026 zusammen?\u201c).");
     const ST = { pending: "noch nicht bestätigt", done: "ausgeführt", no: "verworfen", err: "fehlgeschlagen" };
     const contents = history.filter(m => !m.err).map(m => {
@@ -5025,7 +5151,7 @@
     const evHtml = evs.length ? '<div class="pt-2 border-t border-slate-800 space-y-1"><div class="text-slate-400">Vom Assistenten angelegte Termine (' + evs.length + ")</div>" + evs.map(e => '<div class="flex items-start justify-between gap-2"><span>' + esc(dmyS(e.start.slice(0, 10)) + (e.allDay ? "" : " " + e.start.slice(11, 16)) + " \u00b7 " + e.title) + '</span><button type="button" data-ins-delev="' + esc(e.id) + '" class="text-slate-500 hover:text-slate-200 shrink-0" aria-label="L\u00f6schen">\u2715</button></div>').join("") + "</div>" : "";
     const cfgPanel = (showCfg || !c.key)
       ? '<div class="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2 text-xs text-slate-300">' +
-        '<div>Gemini-API-Schl\u00fcssel (kostenlos unter <span class="text-teal-300">aistudio.google.com/apikey</span>). Er bleibt nur auf diesem Ger\u00e4t und wird nicht in die Cloud synchronisiert. Beim Fragen gehen die Tageswerte der letzten ' + DAYS + ' Tage (Schlaf, Training, Stimmung, Ausgaben, Noten, Termine) sowie Titel und Zeit der Termine in den n\u00e4chsten 3 Wochen an Google.</div>' +
+        '<div>Gemini-API-Schl\u00fcssel (kostenlos unter <span class="text-teal-300">aistudio.google.com/apikey</span>). Er bleibt nur auf diesem Ger\u00e4t und wird nicht in die Cloud synchronisiert. Beim Fragen gehen die Tageswerte der letzten ' + CTX_DAYS + ' Tage (Schlaf, Training, Stimmung, Ausgaben, Noten, Termine) sowie Titel und Zeit der Termine in den n\u00e4chsten 3 Wochen an Google.</div>' +
         '<input id="ins-key" type="password" autocomplete="off" placeholder="API-Schl\u00fcssel" value="' + esc(c.key) + '" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100">' +
         '<input id="ins-model" type="text" placeholder="Modell" value="' + esc(c.model) + '" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100">' +
         '<div class="text-slate-400">Ausweichmodell bei \u00dcberlastung (leer = kein Ausweichen)</div><input id="ins-fb" type="text" placeholder="Ausweichmodell" value="' + esc(c.fallback) + '" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100">' +
@@ -5038,7 +5164,7 @@
       '<div class="text-xs text-slate-500">Eintragen lassen</div><div class="flex flex-wrap gap-2">' + fillChips + "</div>" +
       '<div class="flex gap-2 items-end"><textarea id="ins-input" rows="1" placeholder="Frag etwas zu Training, Schlaf, Geld, Noten \u2026 oder schreib \u201e\u00fcberrasche mich\u201c" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100 resize-none">' + esc(draft) + "</textarea>" +
       '<button type="button" data-ins-send class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium' + (busy ? " opacity-50" : "") + '">Senden</button></div>' +
-      '<div class="text-[11px] text-slate-500">Basis: letzte ' + DAYS + ' Tage \u00b7 ' + nDays + ' Tage mit Daten. Zusammenh\u00e4nge sind keine Ursachen, und bei wenigen Tagen kann es Zufall sein.</div></div>';
+      '<div class="text-[11px] text-slate-500">Basis: Assistent sieht bis zu ' + CTX_DAYS + ' Tage, Zusammenfassung letzte ' + DAYS + ' Tage \u00b7 ' + nDays + ' Tage mit Daten. Zusammenh\u00e4nge sind keine Ursachen, und bei wenigen Tagen kann es Zufall sein.</div></div>';
   }
 
   function render() {
