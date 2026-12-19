@@ -1331,7 +1331,13 @@
     function calEsc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
-    function calData() { return readLocal("calendar", null); }
+    function calData() {
+      const base = readLocal("calendar", null);   /* EVENTS_V7X */
+      let mine = []; try { mine = readLocal("assistant_events", []) || []; } catch (e) {}
+      mine = Array.isArray(mine) ? mine.filter(e => e && e.title && typeof e.start === "string") : [];
+      if (!mine.length) return base;
+      return Object.assign({}, base || {}, { events: ((base && Array.isArray(base.events)) ? base.events : []).concat(mine) });
+    }
     function calEvents() {
       const d = calData();
       if (!d || !Array.isArray(d.events)) return [];
@@ -4265,6 +4271,520 @@
 })();
 </script>
 <!-- JOURNAL_V1_END -->
+<!-- INSIGHTS_V1_START -->
+<script>
+(function () {
+  "use strict";
+  // Insights: (1) Vorschlaege = Zusammenhaenge, die der Code selbst berechnet (als Fragen ueber dem Chat),
+  //           (2) Chat mit Gemini ueber alle Module (Schlaf, Training, Stimmung, Geld, Noten, Termine).
+  // Der API-Schluessel bleibt nur auf diesem Geraet (localStorage), er wird nie in die Cloud synchronisiert.
+  const LS_CFG = "lifeosmeta_gemini", LS_CHAT = "lifeosmeta_insight_chat";
+  const DAYS = 90, DEFAULT_MODEL = "gemini-3.8-flash";
+  const MOODN = { super: 4, ok: 3, mittel: 2, muede: 1 };
+  const MOODL = ["", "m\u00fcde", "mittel", "gut", "super"];
+  // [Name, Einheit, Nachkommastellen]
+  const VAR = {
+    sleep: ["Schlaf", "h", 1], hrv: ["HRV", "ms", 0], rhr: ["Ruhepuls", "bpm", 0], stress: ["Stress", "", 0],
+    steps: ["Schritte", "", 0], train_min: ["Trainingszeit", "min", 0], load: ["Trainings-Load", "", 0],
+    load7: ["Wochen-Load", "", 0], evening: ["Abendtraining", "", 0], mood: ["Stimmung", "", 1],
+    spend: ["Ausgaben", "CHF", 0], cal: ["Termine", "", 1], exam_near: ["Pr\u00fcfung in Sicht", "", 0], weekend: ["Wochenende", "", 0]
+  };
+  const BINARY = { evening: ["an Tagen mit Abendtraining (ab 17 Uhr)", "sonst"], exam_near: ["in den 3 Tagen vor einer Pr\u00fcfung", "sonst"], weekend: ["am Wochenende", "unter der Woche"] };
+  const FAMILY = ["train_min", "load", "load7", "evening"];
+  const CAUSES = ["train_min", "load", "load7", "evening", "steps", "stress", "sleep", "hrv", "rhr", "spend", "cal", "mood", "exam_near", "weekend"];
+  const EFFECTS = ["sleep", "hrv", "rhr", "stress", "mood", "steps", "train_min", "spend"];
+  const TRIVIAL = ["steps>train_min", "train_min>steps", "hrv>rhr:0", "rhr>hrv:0", "stress>hrv:0", "hrv>stress:0", "stress>rhr:0", "rhr>stress:0"];
+  const SURPRISE = "\u00dcberrasche mich: Suche mit Code-Analyse nach 3 ungew\u00f6hnlichen oder \u00fcberraschenden Mustern in meinen Daten, auch verz\u00f6gerten Zusammenh\u00e4ngen zwischen Modulen (Schlaf, Training, Stimmung, Geld, Noten, Termine). Rechne nach, nenne Anzahl Tage und St\u00e4rke, und sag ehrlich, wenn etwas auch Zufall sein k\u00f6nnte.";
+  const SYSTEM = [
+    "Du bist mein pers\u00f6nlicher Assistent und Daten-Coach im Life-Dashboard. Antworte auf Deutsch, in Du-Form, locker und klar.",
+    "Grundlage sind ausschliesslich die Daten unten (Tagestabelle der letzten Tage, Pr\u00fcfungen, Ausgaben, Messwerte, bereits gefundene Zusammenh\u00e4nge). Erfinde nichts. Fehlt etwas, sag es.",
+    "Wenn ich nach Zusammenh\u00e4ngen, Mustern oder Vergleichen frage: rechne es mit dem Code-Werkzeug aus den Tabellendaten nach (Korrelationen, Mittelwerte mit/ohne, verz\u00f6gerte Effekte) und nenne Zahlen, Anzahl Tage (n) und St\u00e4rke.",
+    "Die Datenbasis ist klein: weise bei schwachen oder zuf\u00e4lligen Mustern darauf hin. Korrelation ist keine Ursache.",
+    "Keine medizinischen Diagnosen oder Behandlungsempfehlungen. Training und Alltag darfst du einordnen und Ideen zum Ausprobieren geben.",
+    "Fasse dich kurz (meist unter 150 W\u00f6rter), nutze h\u00f6chstens kurze Listen. Geldbetr\u00e4ge in CHF.",
+    "Stimmung: 1 = m\u00fcde, 2 = mittel, 3 = gut, 4 = super. Wochentag wd: 0 = Montag ... 6 = Sonntag."
+  ].join("\n");
+
+  const INC = ["Geschenke", "Arbeit", "Sonstiges", "Taschengeld"];
+  const EXP = ["Lebensmittel", "Ausgang", "Kleidung/Schuhe", "Freizeit", "Coiffeur", "Geschenke", "Anschaffungen", "Körperpflege", "Krankenkasse", "Handy", "Abos", "Hobbybeiträge", "ÖV-Abo", "Versicherungen", "Miete"];
+  const JR = { weight: [20, 250, "kg", 1, "Gewicht"], ftp: [50, 600, "W", 0, "FTP"], vo2_bike: [10, 90, "ml/kg/min", 1, "VO2max Velo"], vo2_run: [10, 90, "ml/kg/min", 1, "VO2max Laufen"], lthr: [80, 220, "bpm", 0, "Schwellenpuls"], css: [40, 400, "", 0, "CSS Schwimmen"] };
+  const MOODT = { super: "😄 Super", ok: "🙂 Gut", mittel: "😐 Mittel", muede: "😴 Müde" };
+  const ICON = { event: "\ud83d\udcc5", mood: "🙂", journal: "📈", expense: "💳", note: "📌" };
+
+  let msgs = [], busy = false, draft = "", showCfg = false, loaded = false;
+
+  // ---------- Helfer ----------
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = v => (v == null || v === "" || isNaN(Number(v))) ? null : Number(v);
+  const today = () => new Date().toLocaleDateString("sv-SE");
+  const addD = (s, n) => new Date(Date.parse(s + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  const wd = s => (new Date(s + "T12:00:00Z").getUTCDay() + 6) % 7;
+  const mean = l => l.reduce((a, b) => a + b, 0) / l.length;
+  const median = l => { const s = l.slice().sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const fmt = (v, d) => (v == null || !isFinite(v)) ? "\u2013" : (v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(d || 0).replace(/\B(?=(\d{3})+(?!\d))/g, "\u2019");
+  const fv = (k, v) => fmt(v, VAR[k][2]) + (VAR[k][1] ? " " + VAR[k][1] : "");
+  const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/^\s*[-*\u2022]\s+(.*)$/gm, "\u2022 $1").replace(/\n/g, "<br>");
+
+  function cfg() { try { const c = JSON.parse(localStorage.getItem(LS_CFG) || "{}"); return { key: c.key || "", model: c.model || DEFAULT_MODEL }; } catch (e) { return { key: "", model: DEFAULT_MODEL }; } }
+  function saveCfg(c) { try { localStorage.setItem(LS_CFG, JSON.stringify(c)); } catch (e) {} }
+  function loadChat() { if (loaded) return; loaded = true; try { const m = JSON.parse(localStorage.getItem(LS_CHAT) || "[]"); if (Array.isArray(m)) msgs = m.slice(-30); } catch (e) {} }
+  function saveChat() { try { localStorage.setItem(LS_CHAT, JSON.stringify(msgs.slice(-30))); } catch (e) {} }
+
+  // ---------- Tagestabelle aus allen Modulen ----------
+  function getTable() {
+    const t = today(), from = addD(t, -(DAYS - 1)), rows = [], idx = {};
+    for (let i = 0; i < DAYS; i++) {
+      const d = addD(from, i);
+      const r = { d, wd: wd(d), sleep: null, hrv: null, rhr: null, stress: null, steps: null, train_min: 0, load: 0, n_act: 0,
+        evening: null, mood: null, spend: null, cal: null, exam_near: 0, weekend: wd(d) >= 5 ? 1 : 0, load7: null };
+      rows.push(r); idx[d] = r;
+    }
+    let raw = null; try { raw = readLocal("body", null); } catch (e) {}
+    const b = raw && (raw.body || raw);
+    ((b && Array.isArray(b.taeglich)) ? b.taeglich : []).forEach(x => {
+      const r = idx[String(x.datum || "").slice(0, 10)]; if (!r) return;
+      r.sleep = num(x.schlaf_h); r.hrv = num(x.hrv); r.rhr = num(x.ruhepuls);
+      const st = num(x.stress); r.stress = (st != null && st >= 0) ? st : null; r.steps = num(x.schritte);
+    });
+    let anyStart = false;
+    ((b && Array.isArray(b.aktivitaeten)) ? b.aktivitaeten : []).forEach(a => {
+      const r = idx[String(a.datum || "").slice(0, 10)]; if (!r) return;
+      r.train_min += num(a.dauer_min) || 0; r.load += num(a.load) || 0; r.n_act++;
+      if (typeof a.start === "string" && a.start.length >= 13) { anyStart = true; if (Number(a.start.slice(11, 13)) >= 17) r.evening = 1; }
+    });
+    rows.forEach((r, i) => {
+      if (anyStart && r.evening == null) r.evening = 0;
+      if (i >= 6) { let s = 0; for (let k = i - 6; k <= i; k++) s += rows[k].load; r.load7 = s; }
+    });
+    let mood = {}; try { mood = readLocal("mood", {}) || {}; } catch (e) {}
+    Object.keys(mood).forEach(d => { if (idx[d]) idx[d].mood = MOODN[mood[d]] || null; });
+    let tx = []; try { tx = readLocal("fd_tx", []) || []; } catch (e) {}
+    const txd = tx.filter(x => x && typeof x.d === "string" && x.cat !== "Geldtransfer").map(x => x.d.slice(0, 10)).sort();
+    if (txd.length) {
+      const f0 = txd[0], f1 = txd[txd.length - 1];
+      rows.forEach(r => { if (r.d >= f0 && r.d <= f1) r.spend = 0; });
+      tx.forEach(x => {
+        if (!x || typeof x.d !== "string" || x.cat === "Geldtransfer") return;
+        const r = idx[x.d.slice(0, 10)], a = num(x.a);
+        if (r && r.spend != null && a != null && a < 0) r.spend += -a;
+      });
+    }
+    let cal = null; try { cal = (typeof calData === "function") ? calData() : readLocal("calendar", null); } catch (e) {}
+    if (cal && Array.isArray(cal.events)) {
+      rows.forEach(r => { r.cal = 0; });
+      cal.events.forEach(e => { if (!e || e.allDay || typeof e.start !== "string") return; const r = idx[e.start.slice(0, 10)]; if (r) r.cal++; });
+    }
+    const ex = getExams();
+    rows.forEach(r => { r.exam_near = ex.some(e => e.date >= r.d && e.date <= addD(r.d, 3)) ? 1 : 0; });
+    return rows;
+  }
+
+  function getExams() {
+    let g = null;
+    try { g = (typeof gData === "function") ? gData() : (readLocal("grades", null) || readLocal("lifeos_grades_v2", null)); } catch (e) {}
+    const out = [];
+    ((g && Array.isArray(g.subjects)) ? g.subjects : []).forEach(s => {
+      (Array.isArray(s.exams) ? s.exams : []).forEach(e => {
+        if (e && typeof e.date === "string") out.push({ subject: s.name || "", title: e.title || "", date: e.date.slice(0, 10), grade: num(e.grade), avg: num(e.avg) });
+      });
+      (Array.isArray(s.grades) ? s.grades : []).forEach(e => {
+        if (e && typeof e.date === "string") out.push({ subject: s.name || "", title: e.label || "", date: e.date.slice(0, 10), grade: num(e.val), avg: null });
+      });
+    });
+    return out;
+  }
+
+  // ---------- Zusammenhaenge berechnen ----------
+  function pearson(xs, ys) {
+    const n = xs.length, mx = mean(xs), my = mean(ys);
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i < n; i++) { const dx = xs[i] - mx, dy = ys[i] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; }
+    return (sxx > 0 && syy > 0) ? sxy / Math.sqrt(sxx * syy) : null;
+  }
+
+  function findings(rows) {
+    const cand = [];
+    CAUSES.forEach(c => EFFECTS.forEach(e => {
+      if (c === e || (FAMILY.includes(c) && FAMILY.includes(e))) return;
+      [0, 1].forEach(lag => {
+        if (TRIVIAL.includes(c + ">" + e) || TRIVIAL.includes(c + ">" + e + ":" + lag)) return;
+        const xs = [], ys = [];
+        for (let i = 0; i + lag < rows.length; i++) {
+          const x = rows[i][c], y = rows[i + lag][e];
+          if (x != null && y != null) { xs.push(x); ys.push(y); }
+        }
+        if (xs.length < 20) return;
+        const r = pearson(xs, ys);
+        if (r == null || Math.abs(r) < Math.max(0.3, 3 / Math.sqrt(xs.length))) return;
+        cand.push({ c, e, lag, r, n: xs.length, xs, ys });
+      });
+    }));
+    cand.sort((a, b) => Math.abs(b.r) - Math.abs(a.r));
+    const seen = {}, cc = {}, ee = {}, res = [];
+    cand.forEach(f => {
+      const k = f.c + ">" + f.e;
+      if (seen[k] || (cc[f.c] || 0) >= 2 || (ee[f.e] || 0) >= 2) return;
+      seen[k] = 1; cc[f.c] = (cc[f.c] || 0) + 1; ee[f.e] = (ee[f.e] || 0) + 1; res.push(f);
+    });
+    return res.slice(0, 6).map(describe).filter(Boolean);
+  }
+
+  function describe(f) {
+    const bin = !!BINARY[f.c];
+    let g1 = [], g0 = [], med = null;
+    if (bin) { f.xs.forEach((x, i) => (x ? g1 : g0).push(f.ys[i])); }
+    else { med = median(f.xs); f.xs.forEach((x, i) => (x > med ? g1 : g0).push(f.ys[i])); }
+    if (g1.length < 5 || g0.length < 5) return null;
+    const m1 = mean(g1), m0 = mean(g0), when = f.lag ? "am Folgetag" : "am selben Tag";
+    const E = VAR[f.e], C = VAR[f.c];
+    const diff = m1 - m0;
+    const dtxt = (diff > 0 ? "+" : diff < 0 ? "\u2212" : "\u00b1") + fmt(Math.abs(diff), E[2]) + (E[1] ? " " + E[1] : "");
+    const detail = bin
+      ? "\u00d8 " + fv(f.e, m1) + " " + BINARY[f.c][0] + ", \u00d8 " + fv(f.e, m0) + " " + BINARY[f.c][1] + " (" + dtxt + ")."
+      : "\u00d8 " + fv(f.e, m1) + " bei hohem Wert (\u00fcber " + fv(f.c, med) + "), \u00d8 " + fv(f.e, m0) + " bei niedrigem (" + dtxt + ").";
+    const a = Math.abs(f.r);
+    return {
+      c: f.c, e: f.e, lag: f.lag, r: f.r, n: f.n, m1, m0,
+      head: C[0] + " \u2192 " + E[0] + " (" + when + ")", detail,
+      strength: a >= 0.5 ? "stark" : a >= 0.4 ? "deutlich" : "m\u00e4ssig",
+      icon: f.r < 0 ? "\u2198\ufe0f" : "\u2197\ufe0f",
+      label1: bin ? "mit" : "hoch", label0: bin ? "ohne" : "tief"
+    };
+  }
+
+  // ---------- Kontext fuer Gemini ----------
+  function buildContext(rows, fnd) {
+    const col = [["d", 0], ["wd", 0], ["sleep", 1], ["hrv", 0], ["rhr", 0], ["stress", 0], ["steps", 0], ["train_min", 0], ["load", 0], ["evening", 0], ["mood", 0], ["spend", 0], ["cal", 0], ["exam_near", 0]];
+    const head = ["datum", "wd", "schlaf_h", "hrv", "ruhepuls", "stress", "schritte", "training_min", "load", "abendtraining", "stimmung", "ausgaben_chf", "termine", "pruefung_in_sicht"];
+    const lines = rows.map(r => col.map(c => { const v = r[c[0]]; return v == null ? "" : (typeof v === "number" ? String(Math.round(v * 10) / 10) : v); }).join(","));
+    let out = "Heute ist " + ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][wd(today())] + ", " + today() + ".\n\nTAGESTABELLE (CSV, letzte " + DAYS + " Tage; leer = keine Daten):\n" + head.join(",") + "\n" + lines.join("\n");
+    const ex = getExams().sort((a, b) => a.date < b.date ? -1 : 1);
+    if (ex.length) out += "\n\nPR\u00dcFUNGEN/NOTEN (Fach; Datum; Titel; Note; Klassenschnitt):\n" + ex.map(e => [e.subject, e.date, e.title, e.grade == null ? "offen" : e.grade, e.avg == null ? "" : e.avg].join("; ")).join("\n");
+    let tx = []; try { tx = readLocal("fd_tx", []) || []; } catch (e) {}
+    const from = addD(today(), -(DAYS - 1)), cats = {};
+    tx.forEach(x => { if (x && typeof x.d === "string" && x.d >= from && x.cat !== "Geldtransfer" && num(x.a) < 0) cats[x.cat || "Sonstiges"] = (cats[x.cat || "Sonstiges"] || 0) + -x.a; });
+    const ck = Object.keys(cats).sort((a, b) => cats[b] - cats[a]).slice(0, 10);
+    if (ck.length) out += "\n\nAUSGABEN NACH KATEGORIE (CHF, letzte " + DAYS + " Tage):\n" + ck.map(k => k + ": " + Math.round(cats[k])).join("\n");
+    let J = null; try { J = readLocal("journal", null); } catch (e) {}
+    const jr = (J && Array.isArray(J.entries)) ? J.entries.filter(e => e && typeof e.value === "number").sort((a, b) => a.date < b.date ? -1 : 1).slice(-40) : [];
+    if (jr.length) out += "\n\nLEISTUNGSJOURNAL (Datum; Typ; Wert):\n" + jr.map(e => e.date + "; " + e.type + "; " + e.value).join("\n");
+    if (fnd.length) out += "\n\nSCHON GEFUNDENE ZUSAMMENH\u00c4NGE (vom Code berechnet):\n" + fnd.map(f => f.head + ": r=" + f.r.toFixed(2) + ", n=" + f.n + "; " + f.detail).join("\n");
+    try {
+      const now = new Date(), hz = new Date(now.getTime() + 21 * 864e5);
+      const up = calEvents().filter(e => e.en >= now && e.s <= hz).slice(0, 40);
+      if (up.length) out += "\n\nKOMMENDE TERMINE (n\u00e4chste 3 Wochen; Datum; Zeit; Titel; Kalender):\n" + up.map(e => [calKey(e.s), e.allDay ? "ganzt\u00e4gig" : calHM(e.s) + "\u2013" + calHM(e.en), e.title || "", e.cal || ""].join("; ")).join("\n");
+    } catch (e) {}
+    const notes = readNotes();
+    if (notes.length) out += "\n\nGEMERKTE NOTIZEN (vom Nutzer gewünscht):\n" + notes.map(n => "- " + n.text + " (" + n.date + ")").join("\n");
+    return out;
+  }
+
+  // ---------- Notizen (Langzeitgedaechtnis) ----------
+  function readNotes() { try { const l = readLocal("assistant_notes", []); return Array.isArray(l) ? l.filter(n => n && n.text) : []; } catch (e) { return []; } }
+  async function writeNotes(l) { writeLocal("assistant_notes", l); await Store.set("assistant_notes", l); }
+
+  // ---------- Termine: eigene Termine des Assistenten (getrennt vom Sync-Kalender) ----------
+  function readEvents() { try { const l = readLocal("assistant_events", []); return Array.isArray(l) ? l.filter(e => e && e.title && typeof e.start === "string") : []; } catch (e) { return []; } }
+  async function writeEvents(l) { writeLocal("assistant_events", l); await Store.set("assistant_events", l); }
+  const pad2x = v => String(v).padStart(2, "0");
+  const localIsoX = d => d.getFullYear() + "-" + pad2x(d.getMonth() + 1) + "-" + pad2x(d.getDate()) + "T" + pad2x(d.getHours()) + ":" + pad2x(d.getMinutes()) + ":00";
+  function buildEvent(n) {
+    const e = { id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: n.title, cal: "Assistent", allDay: !n.time };
+    if (n.time) { e.start = n.date + "T" + n.time + ":00"; e.end = localIsoX(new Date(new Date(e.start).getTime() + n.dur * 6e4)); }
+    else { e.start = n.date; e.end = n.date; }
+    if (n.location) e.location = n.location;
+    return e;
+  }
+
+  // ---------- Aktionen: Modell schlaegt vor, der Code prueft, der Nutzer bestaetigt ----------
+  function expCats() {
+    let extra = [];
+    try { const c = readLocal("fd_cfg", null); if (c && c.customCats) extra = [].concat(c.customCats.fixed || [], c.customCats.running || []); } catch (e) {}
+    return EXP.concat(extra.filter(x => x && !EXP.includes(x)));
+  }
+  function systemPrompt() {
+    return SYSTEM + "\n\n" + [
+      "AKTIONEN: Du kannst Dinge in der App eintragen, aber nur, wenn ich dich ausdrücklich darum bitte (z. B. «trag ein», «speichere», «erfasse», «merk dir», «leg einen Termin an», «plane ein»). Ohne solche Bitte schlägst du nie eine Aktion vor.",
+      "Hänge dann pro Aktion genau einen Block <aktion>{JSON}</aktion> ans Ende deiner Antwort. Die App zeigt mir Knöpfe zum Bestätigen. Sag deshalb nie, es sei schon erledigt, sondern z. B. «Ich habe es vorbereitet, bestätige es unten.» Fehlen Angaben (Betrag, Wert), frag nach, statt zu raten.",
+      "Erlaubte Aktionen (Datum im Format JJJJ-MM-TT, ausser bei Terminen nie in der Zukunft, ohne Angabe gilt heute):",
+      '{"type":"mood","date":"...","value":"super|ok|mittel|muede"}',
+      '{"type":"journal","date":"...","metric":"weight|ftp|vo2_bike|vo2_run|lthr|css","value":Zahl,"note":"optional"}  (weight in kg, ftp in Watt, vo2 in ml/kg/min, lthr in bpm, css in Sekunden pro 100 m)',
+      '{"type":"expense","date":"...","title":"Text","amount":Betrag in CHF als positive Zahl,"kind":"out|in","category":"optional"}  Kategorien Ausgaben: ' + expCats().join(", ") + ". Kategorien Einnahmen: " + INC.join(", ") + ".",
+      '{"type":"event","date":"...","time":"HH:MM oder leer für ganztägig","duration_min":Zahl optional (Standard 60),"title":"Text","location":"optional"}  (Termin im App-Kalender; das Datum darf heute oder in der Zukunft liegen)',
+      "Bei Terminen: Prüfe zuerst die KOMMENDEN TERMINE und die Tageswerte auf Kollisionen (Prüfung, Training, anderer Termin) und sag in einem Satz, warum du diese Zeit wählst. Rechne Wochentage vom heutigen Datum aus. Fehlen Datum oder Uhrzeit, frag nach.",
+      '{"type":"note","text":"kurzer Merksatz"}  (dauerhaft merken: Ziele, Wettkämpfe, Vorlieben, Absprachen)'
+    ].join("\n");
+  }
+
+  function parseNum(v) {
+    if (typeof v === "number") return v;
+    const m = String(v == null ? "" : v).trim().replace(/['’\s]/g, "");
+    if (/^\d+:\d{1,2}$/.test(m)) { const p = m.split(":"); return Number(p[0]) * 60 + Number(p[1]); }
+    return parseFloat(m.replace(",", "."));
+  }
+  // Prueft eine Aktion streng; nur geprueftes JSON wird je ausgefuehrt
+  function norm(a) {
+    if (!a || typeof a !== "object") return { ok: false, why: "Aktion nicht lesbar" };
+    const t = today(), date = a.date ? String(a.date).slice(0, 10) : t;
+    const dOk = (d, back) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + "T12:00:00Z")) && d <= t && d >= addD(t, -back);
+    if (a.type === "mood") {
+      if (!MOODN[a.value]) return { ok: false, why: "Unbekannte Stimmung" };
+      if (!dOk(date, 30)) return { ok: false, why: "Datum nicht erlaubt (nur die letzten 30 Tage)" };
+      return { ok: true, a: { type: "mood", date, value: a.value } };
+    }
+    if (a.type === "journal") {
+      const m = JR[a.metric], v = parseNum(a.value);
+      if (!m) return { ok: false, why: "Unbekannte Messgrösse" };
+      if (!isFinite(v) || v < m[0] || v > m[1]) return { ok: false, why: "Wert ausserhalb des plausiblen Bereichs" };
+      if (!dOk(date, 800)) return { ok: false, why: "Datum nicht erlaubt" };
+      return { ok: true, a: { type: "journal", date, metric: a.metric, value: Math.round(v * 100) / 100, note: String(a.note || "").slice(0, 120) } };
+    }
+    if (a.type === "expense") {
+      const amt = Math.abs(parseNum(a.amount)), title = String(a.title || "").trim().slice(0, 80), kind = a.kind === "in" ? "in" : "out";
+      if (!title) return { ok: false, why: "Titel fehlt" };
+      if (!isFinite(amt) || amt <= 0 || amt > 100000) return { ok: false, why: "Betrag nicht plausibel" };
+      if (!dOk(date, 400)) return { ok: false, why: "Datum nicht erlaubt" };
+      const list = kind === "in" ? INC : expCats();
+      const cat = list.find(c => c.toLowerCase() === String(a.category || "").trim().toLowerCase()) || "";
+      return { ok: true, a: { type: "expense", date, title, amount: Math.round(amt * 100) / 100, kind, cat } };
+    }
+    if (a.type === "event") {
+      const title = String(a.title || "").trim().slice(0, 100);
+      if (!title) return { ok: false, why: "Titel fehlt" };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date + "T12:00:00Z")) || date < addD(t, -7) || date > addD(t, 730)) return { ok: false, why: "Datum nicht erlaubt (h\u00f6chstens 2 Jahre voraus)" };
+      let time = "";
+      const tm = String(a.time == null ? "" : a.time).trim();
+      if (tm) {
+        const m = /^(\d{1,2}):(\d{2})$/.exec(tm);
+        if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return { ok: false, why: "Uhrzeit nicht lesbar" };
+        time = pad2x(m[1]) + ":" + m[2];
+      }
+      let dur = 60;
+      if (a.duration_min != null && a.duration_min !== "") { dur = Math.round(parseNum(a.duration_min)); if (!isFinite(dur) || dur < 5 || dur > 1440) return { ok: false, why: "Dauer nicht plausibel" }; }
+      return { ok: true, a: { type: "event", date, time, dur: time ? dur : 0, title, location: String(a.location || "").trim().slice(0, 80) } };
+    }
+    if (a.type === "note") {
+      const text = String(a.text || "").trim().slice(0, 300);
+      if (text.length < 3) return { ok: false, why: "Notiz zu kurz" };
+      return { ok: true, a: { type: "note", text } };
+    }
+    return { ok: false, why: "Unbekannte Aktion" };
+  }
+  function parseActions(raw) {
+    const acts = [];
+    let text = String(raw).replace(/<aktion>([\s\S]*?)<\/aktion>/gi, (m, j) => {
+      let o = null;
+      try { o = JSON.parse(j.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim()); } catch (e) {}
+      const r = o ? norm(o) : { ok: false, why: "Aktion nicht lesbar" };
+      acts.push(r.ok ? { a: r.a, st: "pending" } : { why: r.why, st: "invalid" });
+      return "";
+    });
+    text = text.replace(/```[a-z]*\s*```/gi, "").trim();
+    if (!text && acts.length) text = "Ich habe das vorbereitet. Bitte unten bestätigen.";
+    return { text, acts: acts.slice(0, 5) };
+  }
+  const dmyS = d => d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4);
+  const mss = s => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
+  function actText(n) {
+    if (n.type === "mood") return "Stimmung am " + dmyS(n.date) + ": " + MOODT[n.value];
+    if (n.type === "journal") { const m = JR[n.metric]; return m[4] + " " + (n.metric === "css" ? mss(n.value) + " min/100 m" : fmt(n.value, m[3]) + " " + m[2]) + " am " + dmyS(n.date); }
+    if (n.type === "expense") return (n.kind === "in" ? "Einnahme" : "Ausgabe") + ": " + n.title + " · CHF " + n.amount.toFixed(2) + (n.cat ? " · " + n.cat : "") + " · " + dmyS(n.date);
+    if (n.type === "event") return "Termin: " + n.title + " \u00b7 " + dmyS(n.date) + (n.time ? ", " + n.time + " Uhr" : " (ganzt\u00e4gig)") + (n.location ? " \u00b7 " + n.location : "");
+    return "Merken: «" + n.text + "»";
+  }
+  async function runAction(n) {
+    if (n.type === "mood") {
+      const mood = readLocal("mood", {}) || {}; mood[n.date] = n.value;
+      writeLocal("mood", mood); await Store.set("mood", mood); return;
+    }
+    if (n.type === "journal") {
+      let J = null; try { J = readLocal("journal", null); } catch (e) {}
+      if (!J || !Array.isArray(J.entries)) J = { v: 1, entries: [], customs: [], tomb: [] };
+      if (!Array.isArray(J.customs)) J.customs = []; if (!Array.isArray(J.tomb)) J.tomb = [];
+      const ex = J.entries.find(e => e && e.type === n.metric && e.date === n.date && e.src === "manuell");
+      if (ex) { ex.value = n.value; if (n.note) ex.note = n.note; }
+      else J.entries.push({ id: "m-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: n.date, type: n.metric, value: n.value, note: n.note || "", src: "manuell" });
+      J.v = 1; writeLocal("journal", J); await Store.set("journal", J); return;
+    }
+    if (n.type === "expense") {
+      let c = null; try { c = readLocal("fd_cfg", null); } catch (e) {}
+      const accs = c && Array.isArray(c.accounts) && c.accounts.length ? c.accounts : null;
+      const acc = accs ? ((c.acc && c.acc !== "all" && accs.find(x => x.id === c.acc)) ? c.acc : accs[0].id) : "a0";
+      const tx = (readLocal("fd_tx", []) || []).slice();
+      tx.push({ id: "man-" + Date.now().toString(36), d: n.date, t: n.title, a: +(n.kind === "out" ? -n.amount : n.amount).toFixed(2), s: null, pf: "", o: 0, cat: n.cat, src: n.cat ? "manuell" : "", acc, man: true });
+      writeLocal("fd_tx", tx); await Store.set("fd_tx", tx); return;
+    }
+    if (n.type === "event") {
+      const l = readEvents(), e = buildEvent(n);
+      if (!l.some(x => x.title === e.title && x.start === e.start)) l.push(e);
+      await writeEvents(l.slice(-100)); return;
+    }
+    if (n.type === "note") {
+      const l = readNotes(); l.push({ id: "n" + Date.now().toString(36), date: today(), text: n.text });
+      await writeNotes(l.slice(-50)); return;
+    }
+  }
+  async function actClick(i, j, what) {
+    const m = msgs[i], x = m && m.acts && m.acts[j];
+    if (!x || x.st !== "pending") return;
+    if (what === "no") { x.st = "no"; saveChat(); render(); return; }
+    try { await runAction(x.a); x.st = "done"; } catch (e) { x.st = "err"; x.why = (e && e.message) || "Fehler"; }
+    saveChat(); render();
+  }
+  async function actAll(i) {
+    const m = msgs[i]; if (!m || !m.acts) return;
+    for (let j = 0; j < m.acts.length; j++) if (m.acts[j].st === "pending") await actClick(i, j, "run");
+  }
+
+  // ---------- Gemini ----------
+  async function callGemini(c, system, contents, withTools) {
+    const body = { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 0.7 } };
+    if (withTools) body.tools = [{ codeExecution: {} }];
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 90000);
+    try {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(c.model) + ":generateContent", {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": c.key }, body: JSON.stringify(body), signal: ctl.signal });
+      let data = null; try { data = await res.json(); } catch (e) {}
+      return { ok: res.ok, status: res.status, data };
+    } finally { clearTimeout(to); }
+  }
+
+  function errText(r) {
+    const m = (r.data && r.data.error && r.data.error.message) || "";
+    if (r.status === 400 && /api key/i.test(m)) return "Der API-Schl\u00fcssel wird nicht akzeptiert. Pr\u00fcfe ihn in den Einstellungen (\u2699).";
+    if (r.status === 401 || r.status === 403) return "Zugriff abgelehnt (" + r.status + "). Pr\u00fcfe den Schl\u00fcssel und ob die Gemini API f\u00fcr dein Google-Projekt aktiv ist.";
+    if (r.status === 404) return "Das Modell wurde nicht gefunden. \u00c4ndere den Modellnamen in den Einstellungen (\u2699), z. B. auf gemini-3.5-flash.";
+    if (r.status === 429) return "Das Gratis-Kontingent ist gerade aufgebraucht. Versuche es in ein paar Minuten nochmal.";
+    return "Fehler " + r.status + (m ? ": " + m : "");
+  }
+
+  async function ask(history) {
+    const c = cfg(), rows = getTable(), fnd = findings(rows);
+    const system = systemPrompt() + "\n\n" + buildContext(rows, fnd);
+    const ST = { pending: "noch nicht bestätigt", done: "ausgeführt", no: "verworfen", err: "fehlgeschlagen" };
+    const contents = history.filter(m => !m.err).map(m => {
+      let t = m.q || m.text;
+      if (m.acts && m.acts.length) t += "\n" + m.acts.filter(x => x.a).map(x => "[App: " + actText(x.a) + " – " + ST[x.st] + "]").join("\n");
+      return { role: m.role === "user" ? "user" : "model", parts: [{ text: t }] };
+    });
+    let r = await callGemini(c, system, contents, true);
+    if (!r.ok && r.status === 400 && /tool|code.?execution|unsupported/i.test((r.data && r.data.error && r.data.error.message) || "")) {
+      r = await callGemini(c, system, contents, false);
+    }
+    if (!r.ok) throw new Error(errText(r));
+    const cand = r.data && r.data.candidates && r.data.candidates[0];
+    const parts = (cand && cand.content && cand.content.parts) || [];
+    const text = parts.filter(p => p.text && !p.thought).map(p => p.text).join("").trim();
+    if (!text) throw new Error("Keine Antwort erhalten" + (cand && cand.finishReason ? " (" + cand.finishReason + ")" : "") + ". Formuliere die Frage etwas anders.");
+    return text;
+  }
+
+  async function send(text) {
+    text = String(text || draft || "").trim();
+    if (!text || busy) return;
+    if (!cfg().key) { showCfg = true; draft = text; render(); return; }
+    const sur = /^\s*(\u00fc|ue)berrasch\w*(\s+mich)?\s*[.!?]*\s*$/i.test(text);
+    msgs.push({ role: "user", text, q: sur ? SURPRISE : text });
+    draft = ""; busy = true; saveChat(); render();
+    try { const p = parseActions(await ask(msgs)); msgs.push({ role: "model", text: p.text, acts: p.acts }); }
+    catch (e) { msgs.push({ role: "model", text: "\u26a0\ufe0f " + (e && e.name === "AbortError" ? "Zeit\u00fcberschreitung. Versuche es nochmal." : (e && e.message) || "Unbekannter Fehler"), err: true }); }
+    busy = false; saveChat(); render();
+  }
+
+  // ---------- Anzeige ----------
+  function chatHtml(fnd, rows, nDays) {
+    const c = cfg();
+    const have = k => rows.some(r => r[k] != null && r[k] !== 0);
+    const chips = ["\ud83c\udfb2 \u00dcberrasche mich"];
+    fnd.slice(0, 3).forEach(f => chips.push("Was steckt hinter: " + f.head + "?"));
+    chips.push("Wie war meine letzte Woche?");
+    if (have("train_min")) chips.push("Wann trainiere ich am besten?");
+    if (have("mood")) chips.push("Was beeinflusst meine Stimmung?");
+    if (have("spend")) chips.push("Wof\u00fcr gebe ich am meisten aus, und wann?");
+    if (getExams().length) chips.push("Wie h\u00e4ngen Noten, Schlaf und Stress zusammen?");
+    const chipHtml = chips.slice(0, 8).map(t => '<button type="button" data-ins-ask="' + esc(t.replace("\ud83c\udfb2 ", "")) + '" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 hover:bg-slate-700 text-left">' + esc(t) + "</button>").join("");
+    const actHtml = (m, i) => {
+      if (!m.acts || !m.acts.length) return "";
+      const pend = m.acts.filter(x => x.st === "pending").length;
+      return '<div class="mt-2 space-y-1.5">' + m.acts.map((x, j) => {
+        if (x.st === "invalid") return '<div class="text-xs text-slate-500">Nicht ausführbar: ' + esc(x.why) + "</div>";
+        const right = x.st === "pending"
+          ? '<span class="flex gap-1.5 shrink-0"><button type="button" data-ins-act="run" data-i="' + i + '" data-j="' + j + '" class="px-2.5 py-1 rounded-md bg-teal-600 hover:bg-teal-500 text-white">Ausführen</button><button type="button" data-ins-act="no" data-i="' + i + '" data-j="' + j + '" class="px-2.5 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-slate-200">Verwerfen</button></span>'
+          : x.st === "done" ? '<span class="text-emerald-400 shrink-0">✓ Erledigt</span>'
+          : x.st === "no" ? '<span class="text-slate-500 shrink-0">Verworfen</span>' : '<span class="text-amber-400 shrink-0">Fehler</span>';
+        return '<div class="rounded-lg border border-teal-800/60 bg-slate-900 px-3 py-2 text-xs text-slate-200 flex items-center justify-between gap-2"><span>' + ICON[x.a.type] + " " + esc(actText(x.a)) + "</span>" + right + "</div>";
+      }).join("") + (pend > 1 ? '<button type="button" data-ins-actall data-i="' + i + '" class="text-xs text-teal-300 hover:text-teal-200">Alle ausführen</button>' : "") + "</div>";
+    };
+    const FILL = [["🙂 Stimmung", "Trag meine Stimmung für heute ein: "], ["💳 Ausgabe", "Trag eine Ausgabe ein: "], ["📈 Messwert", "Trag in mein Journal ein: "], ["📌 Merken", "Merk dir: "], ["\ud83d\udcc5 Termin", "Leg einen Termin an: "]];
+    const fillChips = FILL.map(f => '<button type="button" data-ins-fill="' + esc(f[1]) + '" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 hover:bg-slate-700">' + f[0] + "</button>").join("");
+    const list = msgs.map((m, i) => m.role === "user"
+      ? '<div class="flex justify-end"><div class="max-w-[85%] rounded-2xl rounded-br-md bg-teal-700 text-white text-sm px-3.5 py-2">' + esc(m.text) + "</div></div>"
+      : '<div class="flex justify-start"><div class="max-w-[92%]"><div class="rounded-2xl rounded-bl-md ' + (m.err ? "bg-amber-950 text-amber-200" : "bg-slate-800 text-slate-100") + ' text-sm px-3.5 py-2 leading-relaxed">' + md(m.text) + "</div>" + actHtml(m, i) + "</div></div>").join("");
+    const thinking = busy ? '<div class="flex justify-start"><div class="rounded-2xl rounded-bl-md bg-slate-800 text-slate-400 text-sm px-3.5 py-2">Analysiere deine Daten \u2026</div></div>' : "";
+    const notes = readNotes();
+    const notesHtml = notes.length ? '<div class="pt-2 border-t border-slate-800 space-y-1"><div class="text-slate-400">Gemerkte Notizen (' + notes.length + ")</div>" + notes.map(n => '<div class="flex items-start justify-between gap-2"><span>' + esc(n.text) + '</span><button type="button" data-ins-delnote="' + esc(n.id) + '" class="text-slate-500 hover:text-slate-200 shrink-0" aria-label="Löschen">✕</button></div>').join("") + "</div>" : "";
+    const evs = readEvents().slice().sort((a, b) => a.start < b.start ? -1 : 1);
+    const evHtml = evs.length ? '<div class="pt-2 border-t border-slate-800 space-y-1"><div class="text-slate-400">Vom Assistenten angelegte Termine (' + evs.length + ")</div>" + evs.map(e => '<div class="flex items-start justify-between gap-2"><span>' + esc(dmyS(e.start.slice(0, 10)) + (e.allDay ? "" : " " + e.start.slice(11, 16)) + " \u00b7 " + e.title) + '</span><button type="button" data-ins-delev="' + esc(e.id) + '" class="text-slate-500 hover:text-slate-200 shrink-0" aria-label="L\u00f6schen">\u2715</button></div>').join("") + "</div>" : "";
+    const cfgPanel = (showCfg || !c.key)
+      ? '<div class="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2 text-xs text-slate-300">' +
+        '<div>Gemini-API-Schl\u00fcssel (kostenlos unter <span class="text-teal-300">aistudio.google.com/apikey</span>). Er bleibt nur auf diesem Ger\u00e4t und wird nicht in die Cloud synchronisiert. Beim Fragen gehen die Tageswerte der letzten ' + DAYS + ' Tage (Schlaf, Training, Stimmung, Ausgaben, Noten, Termine) sowie Titel und Zeit der Termine in den n\u00e4chsten 3 Wochen an Google.</div>' +
+        '<input id="ins-key" type="password" autocomplete="off" placeholder="API-Schl\u00fcssel" value="' + esc(c.key) + '" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100">' +
+        '<input id="ins-model" type="text" placeholder="Modell" value="' + esc(c.model) + '" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100">' +
+        '<button type="button" data-ins-save class="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-sm">Speichern</button>' + notesHtml + evHtml + "</div>" : "";
+    return '<div class="fd-card space-y-3 mb-6"><div class="flex items-center justify-between gap-2"><h2 class="text-base font-semibold">Dein Assistent</h2>' +
+      '<div class="flex gap-3 text-xs text-slate-400">' + (msgs.length ? '<button type="button" data-ins-clear class="hover:text-slate-200">Verlauf l\u00f6schen</button>' : "") + '<button type="button" data-ins-cfg class="hover:text-slate-200" aria-label="Einstellungen">\u2699 Einstellungen</button></div></div>' +
+      cfgPanel + (list || thinking ? '<div id="ins-msgs" class="space-y-2.5 max-h-[28rem] overflow-y-auto pr-1">' + list + thinking + "</div>" : "") +
+      '<div class="text-xs text-slate-500">Vorschl\u00e4ge aus deinen Daten</div><div class="flex flex-wrap gap-2">' + chipHtml + "</div>" +
+      '<div class="text-xs text-slate-500">Eintragen lassen</div><div class="flex flex-wrap gap-2">' + fillChips + "</div>" +
+      '<div class="flex gap-2 items-end"><textarea id="ins-input" rows="1" placeholder="Frag etwas zu Training, Schlaf, Geld, Noten \u2026 oder schreib \u201e\u00fcberrasche mich\u201c" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100 resize-none">' + esc(draft) + "</textarea>" +
+      '<button type="button" data-ins-send class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium' + (busy ? " opacity-50" : "") + '">Senden</button></div>' +
+      '<div class="text-[11px] text-slate-500">Basis: letzte ' + DAYS + ' Tage \u00b7 ' + nDays + ' Tage mit Daten. Zusammenh\u00e4nge sind keine Ursachen, und bei wenigen Tagen kann es Zufall sein.</div></div>';
+  }
+
+  function render() {
+    const app = document.getElementById("app");
+    if (!app) return;
+    loadChat();
+    let h = document.getElementById("ins2-host");
+    if (!h) { h = document.createElement("div"); h.id = "ins2-host"; app.insertBefore(h, app.firstChild); }
+    const rows = getTable(), fnd = findings(rows);
+    const nDays = rows.filter(r => r.sleep != null || r.train_min > 0).length;
+    h.innerHTML = chatHtml(fnd, rows, nDays);
+    const box = document.getElementById("ins-msgs");
+    if (box) box.scrollTop = box.scrollHeight;
+  }
+
+  document.addEventListener("click", ev => {
+    const q = s => ev.target.closest && ev.target.closest(s);
+    let b;
+    if ((b = q("[data-ins-ask]"))) send(b.getAttribute("data-ins-ask"));
+    else if (q("[data-ins-send]")) { const t = document.getElementById("ins-input"); send(t ? t.value : draft); }
+    else if (q("[data-ins-cfg]")) { showCfg = !showCfg; render(); }
+    else if (q("[data-ins-save]")) {
+      const k = (document.getElementById("ins-key") || {}).value || "", m = (document.getElementById("ins-model") || {}).value || "";
+      saveCfg({ key: k.trim(), model: m.trim() || DEFAULT_MODEL }); showCfg = false; const d = draft; render(); if (d && k.trim()) send(d);
+    }
+    else if (q("[data-ins-clear]")) { msgs = []; saveChat(); render(); }
+    else if ((b = q("[data-ins-act]"))) actClick(Number(b.getAttribute("data-i")), Number(b.getAttribute("data-j")), b.getAttribute("data-ins-act"));
+    else if ((b = q("[data-ins-actall]"))) actAll(Number(b.getAttribute("data-i")));
+    else if ((b = q("[data-ins-delev]"))) { const id = b.getAttribute("data-ins-delev"); writeEvents(readEvents().filter(e => e.id !== id)).then(render); }
+    else if ((b = q("[data-ins-delnote]"))) { const id = b.getAttribute("data-ins-delnote"); writeNotes(readNotes().filter(n => n.id !== id)).then(render); }
+    else if ((b = q("[data-ins-fill]"))) { draft = b.getAttribute("data-ins-fill"); render(); const t = document.getElementById("ins-input"); if (t) { t.focus(); t.setSelectionRange(draft.length, draft.length); } }
+  });
+  document.addEventListener("input", ev => { if (ev.target && ev.target.id === "ins-input") draft = ev.target.value; });
+  document.addEventListener("keydown", ev => {
+    if (ev.target && ev.target.id === "ins-input" && ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); send(ev.target.value); }
+  });
+
+  // Nach jedem renderView im Insights-Tab den Assistenten oben einfuegen
+  const prevRenderView = renderView;
+  renderView = async function () {
+    await prevRenderView.apply(this, arguments);
+    if (activeTab === "insights") render();
+  };
+})();
+</script>
+<!-- INSIGHTS_V1_END -->
 <!-- RUECKBLICK_V1_START -->
 <script>
 (function () {
