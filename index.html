@@ -1926,7 +1926,7 @@
         const all = calEvents(), names = [...new Set(all.map(e => e.cal))];
         const cal = fc.cal || names.find(n => /schul/i.test(n)) || "*", horizon = Date.now() + 90 * 864e5;
         all.filter(e => (cal === "*" || e.cal === cal) && e.en >= new Date() && e.s.getTime() <= horizon).forEach(e => {
-          const hit = GF_RE.test(e.title);
+          const hit = GF_RE.test(e.title) || (window.lifeIsExamEvent ? window.lifeIsExamEvent(e) : false);
           if (!hit && !fc.all) return;
           const sub = gGuess(d, e.title + " " + (e.location || "")), date = gKey(e.s);
           if (rows.some(r => r.fixed && r.sub === sub && r.date === date)) return;
@@ -2225,7 +2225,8 @@
       const overall = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
       const exams = subs.flatMap(s => (s.exams || []).map(e => ({ ...e, subj: s.name || "" })));
       const last = exams.filter(e => typeof e.grade === "number" && e.date).sort((a, b) => a.date < b.date ? 1 : -1)[0];
-      const next = exams.filter(e => typeof e.grade !== "number" && e.date && e.date >= today).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+      let next = exams.filter(e => typeof e.grade !== "number" && e.date && e.date >= today).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+      try { const nc = window.lifeNextExam && window.lifeNextExam(); if (nc && (!next || nc.date < next.date)) next = { date: nc.date, subj: nc.subject }; } catch (e) {}
       return `<div onclick="switchTab('grades')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-2 hover:border-teal-600/60">
         <h2 class="text-sm font-medium text-teal-300">Noten</h2>
         <p class="text-2xl font-semibold tabular-nums ${gColor(overall)}">${overall != null ? "Ø " + gFmt(overall) : "Keine Noten"}</p>
@@ -2461,7 +2462,6 @@
           ${startGradesCard()}
           ${startMoneyCard()}
         </div>
-        ${placeholderCard("Analysen & Zusammenhänge", "Platz für Korrelationen und Auswertungen, z. B. Schlaf und Training, Belastung und HRV, Stress und Noten.", "insights")}
       </div>`;
     }
     // STARTSEITE_END
@@ -3812,10 +3812,6 @@
               <p class="text-xs text-slate-400 mt-1">Einnahmen minus Ausgaben im Monat</p>
             </div>
           </div>
-          <div class="fd-card space-y-2">
-            <h2 class="text-base font-semibold">Übersicht</h2>
-            <p class="text-sm text-slate-300">Garmin, Noten und Insights sind aktiv und mit deinen gespeicherten Daten verknüpft.</p>
-          </div>
         </div>
       `;
     }
@@ -4294,7 +4290,7 @@
   const CAUSES = ["train_min", "load", "load7", "evening", "steps", "stress", "sleep", "hrv", "rhr", "spend", "cal", "mood", "exam_near", "weekend"];
   const EFFECTS = ["sleep", "hrv", "rhr", "stress", "mood", "steps", "train_min", "spend"];
   const TRIVIAL = ["steps>train_min", "train_min>steps", "hrv>rhr:0", "rhr>hrv:0", "stress>hrv:0", "hrv>stress:0", "stress>rhr:0", "rhr>stress:0"];
-  const SURPRISE = "\u00dcberrasche mich: Suche mit Code-Analyse nach 3 ungew\u00f6hnlichen oder \u00fcberraschenden Mustern in meinen Daten, auch verz\u00f6gerten Zusammenh\u00e4ngen zwischen Modulen (Schlaf, Training, Stimmung, Geld, Noten, Termine). Rechne nach, nenne Anzahl Tage und St\u00e4rke, und sag ehrlich, wenn etwas auch Zufall sein k\u00f6nnte.";
+  const SURPRISE = "\u00dcberrasche mich: Suche mit Code-Analyse nach 3 ungew\u00f6hnlichen oder \u00fcberraschenden Mustern in meinen Daten, auch verz\u00f6gerten Zusammenh\u00e4ngen zwischen Modulen (Schlaf, Training, Stimmung, Geld, Noten, Termine). Rechne nach, nenne Anzahl Tage und St\u00e4rke, und sag ehrlich, wenn etwas auch Zufall sein k\u00f6nnte. Nenne nur deutliche Muster; wenn nichts Auff\u00e4lliges da ist, sag das.";
   const SYSTEM = [
     "Du bist mein pers\u00f6nlicher Assistent und Daten-Coach im Life-Dashboard. Antworte auf Deutsch, in Du-Form, locker und klar.",
     "Grundlage sind ausschliesslich die Daten unten (Tagestabelle der letzten Tage, Pr\u00fcfungen, Ausgaben, Messwerte, bereits gefundene Zusammenh\u00e4nge). Erfinde nichts. Fehlt etwas, sag es.",
@@ -4303,7 +4299,9 @@
     "Keine medizinischen Diagnosen oder Behandlungsempfehlungen. Training und Alltag darfst du einordnen und Ideen zum Ausprobieren geben.",
     "Fasse dich kurz (meist unter 150 W\u00f6rter), nutze h\u00f6chstens kurze Listen. Geldbetr\u00e4ge in CHF.",
     "Stimmung: 1 = m\u00fcde, 2 = mittel, 3 = gut, 4 = super. Wochentag wd: 0 = Montag ... 6 = Sonntag.",
-    "Schreibe Zahlen und Formeln als normalen Text, ohne LaTeX und ohne Dollarzeichen (also r = 0.29 und n = 64, nicht $r = 0.29$). Verwende nur gew\u00f6hnliche Zeichen, keine Formelsprache."
+    "Schreibe Zahlen und Formeln als normalen Text, ohne LaTeX und ohne Dollarzeichen (also r = 0.29 und n = 64, nicht $r = 0.29$). Verwende nur gew\u00f6hnliche Zeichen, keine Formelsprache.",
+    "Nenne nur Muster mit deutlichem Unterschied. Kleine Differenzen bei kleiner Datenbasis (etwa ±2 Stress, ±3 ms HRV, ±0.5 h Schlaf) sind Rauschen: sag dann ehrlich, dass nichts Auffälliges vorliegt, statt sie zu melden.",
+    "Als Prüfung gelten Termine im Schulkalender (Titel beginnen mit Fachkürzel wie MU-G26s-..., Kürzel: SH, FR, GG, IN, EN, BI, DE, WR, CH, MA, LSN, GS, MU, BG) und Termine anderer Kalender mit Abgabe, Prüfung oder Test im Titel. In den Listen sind sie mit [PRÜFUNG] markiert oder stehen unter PRÜFUNGEN IM KALENDER."
   ].join("\n");
 
   const INC = ["Geschenke", "Arbeit", "Sonstiges", "Taschengeld"];
@@ -4341,9 +4339,10 @@
   function saveChat() { try { localStorage.setItem(LS_CHAT, JSON.stringify(msgs.slice(-30))); } catch (e) {} }
 
   // ---------- Tagestabelle aus allen Modulen ----------
-  function getTable() {
-    const t = today(), from = addD(t, -(DAYS - 1)), rows = [], idx = {};
-    for (let i = 0; i < DAYS; i++) {
+  function getTable(nDays) {
+    const N = nDays || DAYS;
+    const t = today(), from = addD(t, -(N - 1)), rows = [], idx = {};
+    for (let i = 0; i < N; i++) {
       const d = addD(from, i);
       const r = { d, wd: wd(d), sleep: null, hrv: null, rhr: null, stress: null, steps: null, train_min: 0, load: 0, n_act: 0,
         evening: null, mood: null, spend: null, cal: null, exam_near: 0, weekend: wd(d) >= 5 ? 1 : 0, load7: null };
@@ -4382,9 +4381,9 @@
     let cal = null; try { cal = (typeof calData === "function") ? calData() : readLocal("calendar", null); } catch (e) {}
     if (cal && Array.isArray(cal.events)) {
       rows.forEach(r => { r.cal = 0; });
-      cal.events.forEach(e => { if (!e || e.allDay || typeof e.start !== "string") return; const r = idx[e.start.slice(0, 10)]; if (r) r.cal++; });
+      cal.events.forEach(e => { if (!e || e.allDay || typeof e.start !== "string" || isExamEvent(e)) return; const r = idx[e.start.slice(0, 10)]; if (r) r.cal++; });
     }
-    const ex = getExams();
+    const ex = allExams();
     rows.forEach(r => { r.exam_near = ex.some(e => e.date >= r.d && e.date <= addD(r.d, 3)) ? 1 : 0; });
     return rows;
   }
@@ -4395,14 +4394,57 @@
     const out = [];
     ((g && Array.isArray(g.subjects)) ? g.subjects : []).forEach(s => {
       (Array.isArray(s.exams) ? s.exams : []).forEach(e => {
-        if (e && typeof e.date === "string") out.push({ subject: s.name || "", title: e.title || "", date: e.date.slice(0, 10), grade: num(e.grade), avg: num(e.avg) });
+        if (e && typeof e.date === "string") out.push({ subject: s.name || "", code: String(s.courseCode || "").split("-")[0].toUpperCase(), title: e.title || "", date: e.date.slice(0, 10), grade: num(e.grade), avg: num(e.avg) });
       });
       (Array.isArray(s.grades) ? s.grades : []).forEach(e => {
-        if (e && typeof e.date === "string") out.push({ subject: s.name || "", title: e.label || "", date: e.date.slice(0, 10), grade: num(e.val), avg: null });
+        if (e && typeof e.date === "string") out.push({ subject: s.name || "", code: String(s.courseCode || "").split("-")[0].toUpperCase(), title: e.label || "", date: e.date.slice(0, 10), grade: num(e.val), avg: null });
       });
     });
     return out;
   }
+
+  /* PATCH8_V1 */
+  // ---------- Pruefungen: Schulkalender, private Kalender, Noten ----------
+  const SCHOOL_CODES = ["SH", "FR", "GG", "IN", "EN", "BI", "DE", "WR", "CH", "MA", "LSN", "GS", "MU", "BG"];
+  const SCHOOL_RE = new RegExp("^\\s*(" + SCHOOL_CODES.join("|") + ")-G\\d{2}[a-z]*-", "i");
+  const PRIV_EXAM_RE = /(^|[^a-zäöü])(abgabe|pr(ü|ue)fung|prfg|test|klausur)/i;
+  const isSchoolEvent = e => !!e && (SCHOOL_RE.test(String(e.title || "")) || /schul/i.test(String(e.cal || "")));
+  const isExamEvent = e => !!e && (isSchoolEvent(e) || PRIV_EXAM_RE.test(String(e.title || "")));
+  function examCode(e) { const m = SCHOOL_RE.exec(String((e && e.title) || "")); return m ? m[1].toUpperCase() : ""; }
+  function subjName(code) {
+    if (!code) return "";
+    try {
+      const g = (typeof gData === "function") ? gData() : null;
+      const s = ((g && g.subjects) || []).find(x => String(x.courseCode || "").split("-")[0].toUpperCase() === code);
+      if (s && s.name) return s.name;
+    } catch (e) {}
+    return code;
+  }
+  function calExams() {
+    let evs = []; try { evs = calEvents(); } catch (e) { evs = []; }
+    const t = today(), from = addD(t, -90), to = addD(t, 120), out = [];
+    evs.forEach(e => {
+      if (!isExamEvent(e)) return;
+      const date = calKey(e.s);
+      if (date < from || date > to) return;
+      const code = examCode(e);
+      out.push({ src: "kalender", date, time: e.allDay ? "" : calHM(e.s), title: String(e.title || ""), cal: String(e.cal || ""), code, subject: subjName(code), grade: null, avg: null });
+    });
+    return out;
+  }
+  function allExams() {
+    const g = getExams().map(e => Object.assign({ src: "noten" }, e)), seen = {};
+    g.forEach(e => { seen[e.date + "|" + String(e.code || "").toLowerCase()] = 1; });
+    calExams().forEach(e => { if (e.code && seen[e.date + "|" + e.code.toLowerCase()]) return; g.push(e); });
+    return g;
+  }
+  function nextExam() {
+    const t = today();
+    const l = allExams().filter(e => e.date >= t && (e.src === "kalender" || e.grade == null)).sort((a, b) => a.date < b.date ? -1 : 1);
+    return l.length ? { date: l[0].date, subject: l[0].subject || l[0].code || l[0].title } : null;
+  }
+  window.lifeIsExamEvent = isExamEvent;
+  window.lifeNextExam = nextExam;
 
   // ---------- Zusammenhaenge berechnen ----------
   function pearson(xs, ys) {
@@ -4412,31 +4454,67 @@
     return (sxx > 0 && syy > 0) ? sxy / Math.sqrt(sxx * syy) : null;
   }
 
+  // ---------- Streng gepruefte Zusammenhaenge ----------
+  // Praktische Mindestunterschiede je Messgroesse (kleinere Unterschiede gelten als Rauschen)
+  const THR = { sleep: 0.75, hrv: 5, rhr: 3, stress: 5, mood: 0.5, steps: 2000, train_min: 25, load: 30, load7: 100, spend: 15, cal: 1.5 };
+  // Nur plausible Richtungen: [Ursache, Wirkung, Verzoegerung in Tagen]
+  const PAIRS = [
+    ["train_min", "hrv", 1], ["train_min", "sleep", 1], ["train_min", "rhr", 1], ["train_min", "mood", 1],
+    ["load", "hrv", 1], ["load", "sleep", 1], ["load", "rhr", 1],
+    ["load7", "hrv", 0], ["load7", "rhr", 0], ["load7", "sleep", 0], ["load7", "mood", 0],
+    ["evening", "sleep", 1], ["evening", "hrv", 1],
+    ["sleep", "stress", 0], ["sleep", "mood", 0], ["stress", "sleep", 1], ["stress", "mood", 0],
+    ["cal", "sleep", 1], ["cal", "stress", 0], ["cal", "mood", 0],
+    ["exam_near", "stress", 0], ["exam_near", "sleep", 0], ["exam_near", "mood", 0], ["exam_near", "hrv", 0],
+    ["steps", "sleep", 1], ["steps", "hrv", 1], ["steps", "mood", 0]
+  ];
+  const sdOf = l => { if (l.length < 2) return 0; const m = mean(l); return Math.sqrt(l.reduce((s, v) => s + (v - m) * (v - m), 0) / (l.length - 1)); };
+  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function groups(f, minG) {
+    const g1 = [], g0 = []; let med = null;
+    if (BINARY[f.c]) f.xs.forEach((x, i) => (x ? g1 : g0).push(f.ys[i]));
+    else { med = median(f.xs); f.xs.forEach((x, i) => (x > med ? g1 : g0).push(f.ys[i])); }
+    if (g1.length < minG || g0.length < minG) return null;
+    return { m1: mean(g1), m0: mean(g0), med };
+  }
+  // Zufallstest: y gegenueber x kreisfoermig verschieben (erhaelt die Tag-zu-Tag-Traegheit der Reihen)
+  function permP(xs, ys, r, seed) {
+    const n = xs.length, R = rng(seed), K = 600; let hit = 0;
+    for (let k = 0; k < K; k++) {
+      const sh = 5 + Math.floor(R() * (n - 10)), rp = pearson(xs, ys.slice(sh).concat(ys.slice(0, sh)));
+      if (rp != null && Math.abs(rp) >= Math.abs(r)) hit++;
+    }
+    return (hit + 1) / (K + 1);
+  }
   function findings(rows) {
     const cand = [];
-    CAUSES.forEach(c => EFFECTS.forEach(e => {
-      if (c === e || (FAMILY.includes(c) && FAMILY.includes(e))) return;
-      [0, 1].forEach(lag => {
-        if (TRIVIAL.includes(c + ">" + e) || TRIVIAL.includes(c + ">" + e + ":" + lag)) return;
-        const xs = [], ys = [];
-        for (let i = 0; i + lag < rows.length; i++) {
-          const x = rows[i][c], y = rows[i + lag][e];
-          if (x != null && y != null) { xs.push(x); ys.push(y); }
-        }
-        if (xs.length < 20) return;
-        const r = pearson(xs, ys);
-        if (r == null || Math.abs(r) < Math.max(0.3, 3 / Math.sqrt(xs.length))) return;
-        cand.push({ c, e, lag, r, n: xs.length, xs, ys });
-      });
-    }));
-    cand.sort((a, b) => Math.abs(b.r) - Math.abs(a.r));
-    const seen = {}, cc = {}, ee = {}, res = [];
-    cand.forEach(f => {
-      const k = f.c + ">" + f.e;
-      if (seen[k] || (cc[f.c] || 0) >= 2 || (ee[f.e] || 0) >= 2) return;
-      seen[k] = 1; cc[f.c] = (cc[f.c] || 0) + 1; ee[f.e] = (ee[f.e] || 0) + 1; res.push(f);
+    PAIRS.forEach(p => {
+      const c = p[0], e = p[1], lag = p[2], xs = [], ys = [];
+      for (let i = 0; i + lag < rows.length; i++) { const x = rows[i][c], y = rows[i + lag][e]; if (x != null && y != null) { xs.push(x); ys.push(y); } }
+      if (xs.length < 30) return;
+      const r = pearson(xs, ys); if (r == null || Math.abs(r) < 0.25) return;
+      const f = { c, e, lag, r, n: xs.length, xs, ys };
+      const g = groups(f, 8); if (!g) return;
+      const sd = sdOf(ys), diff = g.m1 - g.m0;
+      if (!(sd > 0) || Math.abs(diff) < (THR[e] || 0) || Math.abs(diff) < 0.5 * sd) return;
+      const h = xs.length >> 1, sgn = Math.sign(diff);
+      const half = (a, b) => { const gg = groups({ c, xs: xs.slice(a, b), ys: ys.slice(a, b) }, 3); return gg ? gg.m1 - gg.m0 : null; };
+      const d1 = half(0, h), d2 = half(h, xs.length);
+      if (d1 == null || d2 == null || Math.sign(d1) !== sgn || Math.sign(d2) !== sgn) return;
+      let seed = 7; (c + e + lag).split("").forEach(ch => { seed = (seed * 31 + ch.charCodeAt(0)) >>> 0; });
+      if (permP(xs, ys, r, seed) > 0.01) return;
+      f.z = Math.abs(diff) / sd; cand.push(f);
     });
-    return res.slice(0, 6).map(describe).filter(Boolean);
+    cand.sort((a, b) => b.z - a.z);
+    const cc = {}, ee = {}, res = [];
+    cand.forEach(f => { if ((cc[f.c] || 0) >= 1 || (ee[f.e] || 0) >= 2) return; cc[f.c] = 1; ee[f.e] = (ee[f.e] || 0) + 1; res.push(f); });
+    return res.slice(0, 4).map(describe).filter(Boolean);
+  }
+  // Pro App-Start einmal berechnen (stabil, bis "neu berechnen" oder die App neu geoeffnet wird)
+  let fndCache = null;
+  function getFindings() {
+    if (!fndCache) { try { fndCache = findings(getTable(365)); } catch (e) { fndCache = []; } }
+    return fndCache;
   }
 
   function describe(f) {
@@ -4444,7 +4522,7 @@
     let g1 = [], g0 = [], med = null;
     if (bin) { f.xs.forEach((x, i) => (x ? g1 : g0).push(f.ys[i])); }
     else { med = median(f.xs); f.xs.forEach((x, i) => (x > med ? g1 : g0).push(f.ys[i])); }
-    if (g1.length < 5 || g0.length < 5) return null;
+    if (g1.length < 8 || g0.length < 8) return null;
     const m1 = mean(g1), m0 = mean(g0), when = f.lag ? "am Folgetag" : "am selben Tag";
     const E = VAR[f.e], C = VAR[f.c];
     const diff = m1 - m0;
@@ -4470,6 +4548,10 @@
     let out = "Heute ist " + ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][wd(today())] + ", " + today() + ".\n\nTAGESTABELLE (CSV, letzte " + DAYS + " Tage; leer = keine Daten):\n" + head.join(",") + "\n" + lines.join("\n");
     const ex = getExams().sort((a, b) => a.date < b.date ? -1 : 1);
     if (ex.length) out += "\n\nPR\u00dcFUNGEN/NOTEN (Fach; Datum; Titel; Note; Klassenschnitt):\n" + ex.map(e => [e.subject, e.date, e.title, e.grade == null ? "offen" : e.grade, e.avg == null ? "" : e.avg].join("; ")).join("\n");
+    try {
+      const t0 = today(), ce = calExams().filter(e => e.date >= addD(t0, -14) && e.date <= addD(t0, 60)).sort((a, b) => a.date < b.date ? -1 : 1);
+      if (ce.length) out += "\n\nPRÜFUNGEN IM KALENDER (Fach; Datum; Zeit; Titel; Kalender):\n" + ce.map(e => [e.subject || e.code || "", e.date, e.time || "ganztägig", e.title, e.cal].join("; ")).join("\n");
+    } catch (e) {}
     let tx = []; try { tx = readLocal("fd_tx", []) || []; } catch (e) {}
     const from = addD(today(), -(DAYS - 1)), cats = {};
     tx.forEach(x => { if (x && typeof x.d === "string" && x.d >= from && x.cat !== "Geldtransfer" && num(x.a) < 0) cats[x.cat || "Sonstiges"] = (cats[x.cat || "Sonstiges"] || 0) + -x.a; });
@@ -4478,11 +4560,12 @@
     let J = null; try { J = readLocal("journal", null); } catch (e) {}
     const jr = (J && Array.isArray(J.entries)) ? J.entries.filter(e => e && typeof e.value === "number").sort((a, b) => a.date < b.date ? -1 : 1).slice(-40) : [];
     if (jr.length) out += "\n\nLEISTUNGSJOURNAL (Datum; Typ; Wert):\n" + jr.map(e => e.date + "; " + e.type + "; " + e.value).join("\n");
-    if (fnd.length) out += "\n\nSCHON GEFUNDENE ZUSAMMENH\u00c4NGE (vom Code berechnet):\n" + fnd.map(f => f.head + ": r=" + f.r.toFixed(2) + ", n=" + f.n + "; " + f.detail).join("\n");
+    if (!fnd.length) out += "\n\nGEPRÜFTE ZUSAMMENHÄNGE: Der Code hat bei strenger Prüfung keine belastbaren Muster gefunden (zu wenig Daten oder zu kleine Unterschiede).";
+    else out += "\n\nSCHON GEFUNDENE ZUSAMMENH\u00c4NGE (vom Code berechnet):\n" + fnd.map(f => f.head + ": r=" + f.r.toFixed(2) + ", n=" + f.n + "; " + f.detail).join("\n");
     try {
       const now = new Date(), hz = new Date(now.getTime() + 21 * 864e5);
       const up = calEvents().filter(e => e.en >= now && e.s <= hz).slice(0, 40);
-      if (up.length) out += "\n\nKOMMENDE TERMINE (n\u00e4chste 3 Wochen; Datum; Zeit; Titel; Kalender):\n" + up.map(e => [calKey(e.s), e.allDay ? "ganzt\u00e4gig" : calHM(e.s) + "\u2013" + calHM(e.en), e.title || "", e.cal || ""].join("; ")).join("\n");
+      if (up.length) out += "\n\nKOMMENDE TERMINE (n\u00e4chste 3 Wochen; Datum; Zeit; Titel; Kalender):\n" + up.map(e => [calKey(e.s), e.allDay ? "ganzt\u00e4gig" : calHM(e.s) + "\u2013" + calHM(e.en), (e.title || "") + (isExamEvent(e) ? " [PRÜFUNG]" : ""), e.cal || ""].join("; ")).join("\n");
     } catch (e) {}
     const notes = readNotes();
     if (notes.length) out += "\n\nGEMERKTE NOTIZEN (vom Nutzer gewünscht):\n" + notes.map(n => "- " + n.text + " (" + n.date + ")").join("\n");
@@ -4705,7 +4788,7 @@
   }
 
   async function ask(history) {
-    const c = cfg(), rows = getTable(), fnd = findings(rows);
+    const c = cfg(), rows = getTable(), fnd = getFindings();
     const useTools = needTools(history, c.tools); lastVia = "";
     const system = systemPrompt() + "\n\n" + buildContext(rows, fnd) + (useTools ? "" : "\n\nHINWEIS: F\u00fcr diese Frage ist das Code-Werkzeug nicht aktiv. Rechne nur Einfaches im Kopf, nenne keine Zahlen, die du nicht direkt aus den Daten ablesen kannst, und schlage bei echten Mustern vor, die Frage als Analysefrage zu stellen (z. B. \u201eWas h\u00e4ngt mit \u2026 zusammen?\u201c).");
     const ST = { pending: "noch nicht bestätigt", done: "ausgeführt", no: "verworfen", err: "fehlgeschlagen" };
@@ -4735,18 +4818,189 @@
     busy = false; saveChat(); render();
   }
 
+  // ---------- Zusammenfassung: Code berechnet Fakten, Gemini formuliert ----------
+  const DOW = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+  const LS_SUM = "lifeosmeta_summary";
+  const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+  const vals = (rs, k) => rs.map(r => r[k]).filter(v => v != null);
+  const dmShort = d => d.slice(8, 10) + "." + d.slice(5, 7) + ".";
+  const WTHR = { sleep: 0.5, hrv: 4, rhr: 2, stress: 4, mood: 0.4, steps: 1500, train_min: 60, load: 100, spend: 40 };
+  const SECT = [["best", "BESTE_VS_SCHLECHTESTE_TAGE", "Beste vs. schlechteste Tage"], ["odd", "AUFFÄLLIGES_GEGEN_NORMALITÄT", "Auffälliges gegenüber deiner Normalität"],
+    ["ahead", "VORAUSSCHAU_7_TAGE", "Vorausschau"], ["gaps", "DATENLÜCKEN", "Datenlücken"], ["good", "POSITIVES", "Positives"],
+    ["week", "WOCHE_GEGEN_VORWOCHE", "Diese Woche vs. Vorwoche"], ["goals", "ZIELE_UND_NOTIZEN", "Ziele & Notizen"], ["money", "GELD", "Geld"],
+    ["recovery", "ERHOLUNG_GEGEN_BELASTUNG", "Erholung & Belastung"]];
+
+  function bodyLastDate() {
+    let raw = null; try { raw = readLocal("body", null); } catch (e) {}
+    const b = raw && (raw.body || raw);
+    const ds = ((b && Array.isArray(b.taeglich)) ? b.taeglich : []).map(x => String(x.datum || "").slice(0, 10)).filter(Boolean).sort();
+    return ds.length ? ds[ds.length - 1] : null;
+  }
+
+  function buildFacts() {
+    const rows = getTable(), t = today(), n = rows.length;
+    const F = { best: [], odd: [], ahead: [], gaps: [], good: [], week: [], goals: [], money: [], recovery: [] };
+    const last = k => { for (let i = n - 1; i >= n - 3; i--) if (rows[i][k] != null) return { v: rows[i][k], i, ago: n - 1 - i }; return null; };
+
+    // 1 Beste gegen schlechteste Tage (nur mit genug Stimmungsdaten)
+    const wm = rows.filter(r => r.mood != null), hi = wm.filter(r => r.mood >= 3), lo = wm.filter(r => r.mood <= 2);
+    if (hi.length >= 8 && lo.length >= 8) {
+      const items = [];
+      ["sleep", "hrv", "rhr", "stress", "steps", "train_min", "load", "load7", "spend", "cal", "exam_near"].forEach(k => {
+        const a = vals(hi, k), b = vals(lo, k); if (a.length < 6 || b.length < 6) return;
+        const d = mean(a) - mean(b), sd = sdOf(vals(rows, k));
+        if (sd > 0 && Math.abs(d) >= (THR[k] || (k === "exam_near" ? 0.3 : 0)) && Math.abs(d) / sd >= 0.5) items.push({ k, a: mean(a), b: mean(b), z: Math.abs(d) / sd });
+      });
+      items.sort((x, y) => y.z - x.z).slice(0, 3).forEach(i => F.best.push(VAR[i.k][0] + ": Ø " + fv(i.k, i.a) + " an guten Tagen (Stimmung gut/super, " + hi.length + " Tage) gegenüber Ø " + fv(i.k, i.b) + " an schlechten (müde/mittel, " + lo.length + " Tage)"));
+    }
+
+    // 2 Auffaelliges gegen die eigene Normalitaet
+    ["hrv", "rhr", "sleep", "stress", "steps"].forEach(k => {
+      const L = last(k); if (!L || (k === "steps" && L.ago === 0)) return;
+      const base = vals(rows.slice(Math.max(0, n - 35), n - 3), k); if (base.length < 14) return;
+      const m = mean(base), sd = sdOf(base); if (!(sd > 0)) return;
+      const d = L.v - m;
+      if (Math.abs(d / sd) >= 1.5 && Math.abs(d) >= THR[k]) F.odd.push(VAR[k][0] + " " + (L.ago === 0 ? "heute" : L.ago === 1 ? "gestern" : "vorgestern") + ": " + fv(k, L.v) + ", deutlich " + (d > 0 ? "höher" : "tiefer") + " als dein Schnitt (Ø " + fv(k, m) + " der letzten 5 Wochen)");
+    });
+    { let i = n - 1; if (rows[i].sleep == null) i--; const run = [];
+      while (i >= 0 && rows[i].sleep != null && rows[i].sleep < 6.5) { run.push(rows[i].sleep); i--; }
+      if (run.length >= 3) F.odd.push("Seit " + run.length + " Nächten weniger als 6.5 h Schlaf (Ø " + fmt(mean(run), 1) + " h)"); }
+
+    // 3 Vorausschau (7 Tage)
+    allExams().filter(e => e.date >= t && e.date <= addD(t, 7)).sort((a, b) => a.date < b.date ? -1 : 1)
+      .forEach(e => F.ahead.push("Prüfung " + (e.subject || e.code || e.title) + " am " + DOW[wd(e.date)] + ", " + dmShort(e.date) + " (in " + daysBetween(t, e.date) + " Tagen)" + (e.title && e.title !== e.subject ? " – " + e.title : "")));
+    try {
+      const a0 = new Date(t + "T00:00:00"), a1 = new Date(addD(t, 7) + "T23:59:59"), by = {};
+      calEvents().filter(e => !e.allDay && !isExamEvent(e) && e.s >= a0 && e.s <= a1).forEach(e => {
+        const d = calKey(e.s); (by[d] = by[d] || { n: 0, min: 0 }); by[d].n++; by[d].min += Math.max(0, (e.en - e.s) / 6e4);
+      });
+      Object.keys(by).sort().forEach(d => { if (by[d].n >= 4 || by[d].min >= 300) F.ahead.push(DOW[wd(d)] + ", " + dmShort(d) + ": " + by[d].n + " Termine (ca. " + fmt(by[d].min / 60, 1) + " h)"); });
+    } catch (e) {}
+    const l7 = rows[n - 1].load7, base7 = vals(rows.slice(Math.max(0, n - 35), n - 7), "load7");
+    if (l7 != null && base7.length >= 14) {
+      const m = mean(base7);
+      if (m > 0 && (l7 / m >= 1.3 || l7 / m <= 0.7) && Math.abs(l7 - m) >= THR.load7) F.ahead.push("Wochen-Load aktuell " + fmt(l7) + " (Ø der letzten Wochen " + fmt(m) + ", " + (l7 > m ? "+" : "−") + fmt(Math.abs(l7 / m - 1) * 100) + " %). Einen geplanten Trainingsplan gibt es in den Daten nicht");
+    }
+
+    // 4 Datenluecken
+    let moodObj = {}; try { moodObj = readLocal("mood", {}) || {}; } catch (e) {}
+    const md = Object.keys(moodObj).sort();
+    if (md.length >= 5) { const gap = daysBetween(md[md.length - 1], t); if (gap >= 4) F.gaps.push("Stimmung seit " + gap + " Tagen nicht eingetragen (zuletzt am " + dmShort(md[md.length - 1]) + ")"); }
+    const bl = bodyLastDate();
+    if (bl) { const gap = daysBetween(bl, t); if (gap >= 2) F.gaps.push("Garmin-Daten enden am " + dmShort(bl) + " (vor " + gap + " Tagen). Der Garmin-Sync scheint zu stocken"); }
+
+    // 5 Positives
+    const hl = last("hrv");
+    if (hl) { const base = vals(rows.slice(Math.max(0, n - 60), n - 3), "hrv"); if (base.length >= 30 && hl.v > Math.max.apply(null, base)) F.good.push("HRV " + fmt(hl.v) + " ms: höchster Wert der letzten 60 Tage"); }
+    const sl7 = vals(rows.slice(n - 7), "sleep");
+    if (sl7.length >= 5 && mean(sl7) >= 7.5) F.good.push("Ø Schlaf der letzten 7 Tage: " + fmt(mean(sl7), 1) + " h");
+    { let s = 0, i = n - 1; if (rows[i].train_min <= 0) i--; while (i >= 0 && rows[i].train_min > 0) { s++; i--; } if (s >= 3) F.good.push(s + " Tage in Folge trainiert"); }
+    const td = rows.slice(n - 7).filter(r => r.train_min > 0).length;
+    if (td >= 4) F.good.push("An " + td + " der letzten 7 Tage trainiert");
+    let J = null; try { J = readLocal("journal", null); } catch (e) {}
+    const je = (J && Array.isArray(J.entries)) ? J.entries.filter(e => e && typeof e.value === "number" && typeof e.date === "string") : [];
+    ["ftp", "vo2_bike", "vo2_run"].forEach(ty => {
+      const l = je.filter(e => e.type === ty).sort((a, b) => a.date < b.date ? -1 : 1);
+      if (l.length >= 3) { const lt = l[l.length - 1]; if (lt.value >= Math.max.apply(null, l.map(e => e.value)) && daysBetween(lt.date, t) <= 60) F.good.push(JR[ty][4] + " " + fmt(lt.value, JR[ty][3]) + " " + JR[ty][2] + ": Bestwert im Journal (" + dmShort(lt.date) + ")"); }
+    });
+    getExams().filter(e => e.grade != null && daysBetween(e.date, t) >= 0 && daysBetween(e.date, t) <= 14 && (e.grade >= 5.5 || (e.avg != null && e.grade >= e.avg + 0.5)))
+      .forEach(e => F.good.push("Gute Note: " + fmt(e.grade, 1) + " in " + (e.subject || e.title) + (e.avg != null ? " (Klassenschnitt " + fmt(e.avg, 1) + ")" : "")));
+
+    // 6 Woche gegen Vorwoche
+    const A = rows.slice(n - 7), B = rows.slice(n - 14, n - 7);
+    [["sleep", 0], ["hrv", 0], ["rhr", 0], ["stress", 0], ["steps", 0], ["mood", 0], ["train_min", 1], ["load", 1], ["spend", 1]].forEach(p => {
+      const k = p[0], sum7 = p[1], a = vals(A, k), b = vals(B, k); if (a.length < 4 || b.length < 4) return;
+      const ma = mean(a) * (sum7 ? 7 : 1), mb = mean(b) * (sum7 ? 7 : 1), d = ma - mb, sd = sdOf(vals(rows, k));
+      if (Math.abs(d) < WTHR[k] || (!sum7 && !(Math.abs(d) >= 0.5 * sd))) return;
+      F.week.push(VAR[k][0] + (sum7 ? " (Summe)" : "") + ": " + fv(k, ma) + " diese Woche, " + fv(k, mb) + " in der Vorwoche (" + (d > 0 ? "+" : "−") + fv(k, Math.abs(d)) + ")");
+    });
+
+    // 7 Ziele und Notizen
+    readNotes().slice(-8).forEach(nn => F.goals.push("Notiz vom " + dmShort(nn.date) + ": " + nn.text));
+    ["weight", "ftp"].forEach(ty => {
+      const l = je.filter(e => e.type === ty).sort((a, b) => a.date < b.date ? -1 : 1); if (l.length < 2) return;
+      const lt = l[l.length - 1], older = l.filter(e => daysBetween(e.date, lt.date) >= 25).pop();
+      if (older && Math.abs(lt.value - older.value) >= (ty === "weight" ? 0.5 : 5)) F.goals.push(JR[ty][4] + ": " + fmt(lt.value, JR[ty][3]) + " " + JR[ty][2] + " (am " + dmShort(lt.date) + "), davor " + fmt(older.value, JR[ty][3]) + " " + JR[ty][2] + " (am " + dmShort(older.date) + ")");
+    });
+
+    // 8 Geld
+    try {
+      const tx = (readLocal("fd_tx", []) || []).filter(x => x && typeof x.d === "string" && x.cat !== "Geldtransfer" && num(x.a) < 0);
+      const mon = {}, cats = {}, cm = t.slice(0, 7);
+      tx.forEach(x => { const m = x.d.slice(0, 7); mon[m] = (mon[m] || 0) - x.a; if (m === cm) cats[x.cat || "Sonstiges"] = (cats[x.cat || "Sonstiges"] || 0) - x.a; });
+      const ms = Object.keys(mon).sort(), prev = ms.filter(m => m < cm).slice(1);
+      const day = Number(t.slice(8, 10)), dim = new Date(Number(t.slice(0, 4)), Number(t.slice(5, 7)), 0).getDate();
+      if (prev.length >= 2 && day >= 7 && mon[cm] != null) {
+        const avg = mean(prev.map(m => mon[m])), proj = mon[cm] / day * dim;
+        if (avg > 50 && Math.abs(proj - avg) >= 50 && Math.abs(proj / avg - 1) >= 0.25) {
+          const top = Object.keys(cats).sort((a, b) => cats[b] - cats[a])[0];
+          F.money.push("Ausgaben diesen Monat: CHF " + fmt(mon[cm]) + " bisher, Hochrechnung ca. CHF " + fmt(proj) + " (Ø der Vormonate CHF " + fmt(avg) + ")" + (top ? "; grösster Posten: " + top + " CHF " + fmt(cats[top]) : ""));
+        }
+      }
+    } catch (e) {}
+
+    // 9 Erholung gegen Belastung
+    const h7 = vals(rows.slice(n - 7), "hrv"), h28 = vals(rows.slice(Math.max(0, n - 35), n - 7), "hrv");
+    if (l7 != null && base7.length >= 14 && h7.length >= 4 && h28.length >= 14) {
+      const lr = l7 / mean(base7), dh = mean(h7) - mean(h28);
+      if (lr >= 1.25 && dh <= -4) F.recovery.push("Hohe Belastung (Wochen-Load " + fmt(l7) + ", " + fmt((lr - 1) * 100) + " % über dem Schnitt) bei sinkender HRV (Ø " + fmt(mean(h7)) + " ms diese Woche, davor " + fmt(mean(h28)) + " ms)");
+      else if (lr <= 0.8 && dh >= 4) F.recovery.push("Wenig Belastung (Wochen-Load " + fmt(l7) + ") bei steigender HRV (Ø " + fmt(mean(h7)) + " ms, davor " + fmt(mean(h28)) + " ms)");
+    }
+    return F;
+  }
+  function factsText(F) {
+    return "Heute ist " + DOW[wd(today())] + ", " + today() + ".\n\n" + SECT.map(s => "[" + s[1] + "]\n" + (F[s[0]].length ? F[s[0]].map(x => "- " + x).join("\n") : "keine Fakten")).join("\n\n");
+  }
+  function plainSummary(F) {
+    const out = SECT.filter(s => F[s[0]].length).map(s => "**" + s[2] + "**\n" + F[s[0]].map(x => "\u2022 " + x).join("\n"));
+    return out.length ? out.join("\n\n") : "Heute gibt es nichts Auffälliges und noch zu wenig Daten für Vergleiche.";
+  }
+  const SUMMARY_SYS = [
+    "Du bist mein persönlicher Assistent im Life-Dashboard. Schreibe auf Deutsch, in Du-Form, locker und konkret, eine Zusammenfassung meiner Lage von heute.",
+    "Grundlage sind ausschliesslich die FAKTEN unten, die der Code berechnet und streng geprüft hat. Erfinde nichts, rechne nichts neu und blase kleine Unterschiede nicht auf.",
+    "Umfang: etwa 150 bis 200 Wörter. Pro Abschnitt eine fettgedruckte Überschrift (**so**) und ein bis zwei Sätze. Kein Code-Werkzeug, keine Tabellen.",
+    "Immer behandeln, sofern Fakten da sind: Beste vs. schlechteste Tage, Auffälliges gegenüber der Normalität, Vorausschau, Datenlücken, Positives, Vergleich zur Vorwoche.",
+    "Zusätzlich nur, wenn es wirklich passt (du entscheidest): Ziele und Notizen (z. B. Countdown zu einem Termin aus den Notizen), Geld, Erholung gegen Belastung.",
+    "Abschnitte ohne Fakten lässt du komplett weg, ohne leere Überschrift. Wenn es kaum etwas gibt, schreib kurz und ehrlich, dass nichts Auffälliges vorliegt.",
+    "Keine medizinischen Diagnosen oder Behandlungsempfehlungen. Zahlen als normaler Text ohne LaTeX und ohne Dollarzeichen."
+  ].join("\n");
+  function readSum() { try { const s = JSON.parse(localStorage.getItem(LS_SUM) || "null"); return s && s.date === today() ? s : null; } catch (e) { return null; } }
+  async function summary(force) {
+    if (busy) return;
+    msgs.push({ role: "user", text: "Zusammenfassung" });
+    const cached = force ? null : readSum();
+    if (cached) { msgs.push({ role: "model", text: cached.text, sum: true, at: cached.at }); saveChat(); render(); return; }
+    const c = cfg(), F = buildFacts(), at = new Date().toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+    if (!c.key) { msgs.push({ role: "model", text: "Ohne API-Schlüssel gibt es nur die reinen Fakten (Einstellungen ⚙):\n\n" + plainSummary(F), sum: true, at }); showCfg = true; saveChat(); render(); return; }
+    busy = true; lastVia = ""; saveChat(); render();
+    try {
+      const r = await callRobust(c, SUMMARY_SYS + "\n\n" + factsText(F), [{ role: "user", parts: [{ text: "Schreibe meine Zusammenfassung für heute." }] }], false);
+      if (!r.ok) throw new Error(errText(r));
+      const cand = r.data && r.data.candidates && r.data.candidates[0];
+      const text = (((cand && cand.content && cand.content.parts) || []).filter(p => p.text && !p.thought).map(p => p.text).join("") || "").trim();
+      if (!text) throw new Error("Keine Antwort erhalten.");
+      try { localStorage.setItem(LS_SUM, JSON.stringify({ date: today(), text, at })); } catch (e) {}
+      msgs.push({ role: "model", text, sum: true, at, via: lastVia || undefined });
+    } catch (e) {
+      msgs.push({ role: "model", text: "⚠️ " + ((e && e.name === "AbortError") ? "Zeitüberschreitung." : (e && e.message) || "Fehler") + "\n\nHier die Fakten ohne KI:\n\n" + plainSummary(F), sum: true, err: true, at });
+    }
+    busy = false; saveChat(); render();
+  }
+  const sumHtml = m => m.sum ? '<div class="text-[11px] text-slate-500 mt-1">Stand heute ' + esc(m.at || "") + ' · <button type="button" data-ins-sumnew class="text-teal-300 hover:text-teal-200">🔄 Neu erzeugen</button></div>' : "";
+
   // ---------- Anzeige ----------
   function chatHtml(fnd, rows, nDays) {
     const c = cfg();
     const have = k => rows.some(r => r[k] != null && r[k] !== 0);
-    const chips = ["\ud83c\udfb2 \u00dcberrasche mich"];
+    const chips = [];
     fnd.slice(0, 3).forEach(f => chips.push("Was steckt hinter: " + f.head + "?"));
     chips.push("Wie war meine letzte Woche?");
     if (have("train_min")) chips.push("Wann trainiere ich am besten?");
     if (have("mood")) chips.push("Was beeinflusst meine Stimmung?");
     if (have("spend")) chips.push("Wof\u00fcr gebe ich am meisten aus, und wann?");
     if (getExams().length) chips.push("Wie h\u00e4ngen Noten, Schlaf und Stress zusammen?");
-    const chipHtml = chips.slice(0, 8).map(t => '<button type="button" data-ins-ask="' + esc(t.replace("\ud83c\udfb2 ", "")) + '" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 hover:bg-slate-700 text-left">' + esc(t) + "</button>").join("");
+    const sumBtn = '<button type="button" data-ins-sum class="text-xs px-3 py-1.5 rounded-full bg-teal-700 text-white hover:bg-teal-600">📋 Zusammenfassung</button>';
+    const chipHtml = sumBtn + chips.slice(0, 8).map(t => '<button type="button" data-ins-ask="' + esc(t.replace("\ud83c\udfb2 ", "")) + '" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 hover:bg-slate-700 text-left">' + esc(t) + "</button>").join("");
     const actHtml = (m, i) => {
       if (!m.acts || !m.acts.length) return "";
       const pend = m.acts.filter(x => x.st === "pending").length;
@@ -4763,7 +5017,7 @@
     const fillChips = FILL.map(f => '<button type="button" data-ins-fill="' + esc(f[1]) + '" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 hover:bg-slate-700">' + f[0] + "</button>").join("");
     const list = msgs.map((m, i) => m.role === "user"
       ? '<div class="flex justify-end"><div class="max-w-[85%] rounded-2xl rounded-br-md bg-teal-700 text-white text-sm px-3.5 py-2">' + esc(m.text) + "</div></div>"
-      : '<div class="flex justify-start"><div class="max-w-[92%]"><div class="rounded-2xl rounded-bl-md ' + (m.err ? "bg-amber-950 text-amber-200" : "bg-slate-800 text-slate-100") + ' text-sm px-3.5 py-2 leading-relaxed">' + md(m.text) + "</div>" + (m.via ? '<div class="text-[11px] text-slate-500 mt-1">Antwort von ' + esc(m.via) + " (Hauptmodell war \u00fcberlastet)</div>" : "") + actHtml(m, i) + "</div></div>").join("");
+      : '<div class="flex justify-start"><div class="max-w-[92%]"><div class="rounded-2xl rounded-bl-md ' + (m.err ? "bg-amber-950 text-amber-200" : "bg-slate-800 text-slate-100") + ' text-sm px-3.5 py-2 leading-relaxed">' + md(m.text) + "</div>" + (m.via ? '<div class="text-[11px] text-slate-500 mt-1">Antwort von ' + esc(m.via) + " (Hauptmodell war \u00fcberlastet)</div>" : "") + sumHtml(m) + actHtml(m, i) + "</div></div>").join("");
     const thinking = busy ? '<div class="flex justify-start"><div class="rounded-2xl rounded-bl-md bg-slate-800 text-slate-400 text-sm px-3.5 py-2">Analysiere deine Daten \u2026</div></div>' : "";
     const notes = readNotes();
     const notesHtml = notes.length ? '<div class="pt-2 border-t border-slate-800 space-y-1"><div class="text-slate-400">Gemerkte Notizen (' + notes.length + ")</div>" + notes.map(n => '<div class="flex items-start justify-between gap-2"><span>' + esc(n.text) + '</span><button type="button" data-ins-delnote="' + esc(n.id) + '" class="text-slate-500 hover:text-slate-200 shrink-0" aria-label="Löschen">✕</button></div>').join("") + "</div>" : "";
@@ -4780,7 +5034,7 @@
     return '<div class="fd-card space-y-3 mb-6"><div class="flex items-center justify-between gap-2"><h2 class="text-base font-semibold">Dein Assistent</h2>' +
       '<div class="flex gap-3 text-xs text-slate-400">' + (msgs.length ? '<button type="button" data-ins-clear class="hover:text-slate-200">Verlauf l\u00f6schen</button>' : "") + '<button type="button" data-ins-cfg class="hover:text-slate-200" aria-label="Einstellungen">\u2699 Einstellungen</button></div></div>' +
       cfgPanel + (list || thinking ? '<div id="ins-msgs" class="space-y-2.5 max-h-[28rem] overflow-y-auto pr-1">' + list + thinking + "</div>" : "") +
-      '<div class="text-xs text-slate-500">Vorschl\u00e4ge aus deinen Daten</div><div class="flex flex-wrap gap-2">' + chipHtml + "</div>" +
+      '<div class="flex items-center justify-between text-xs text-slate-500"><span>Vorschläge aus deinen Daten' + (fnd.length ? "" : " · noch keine belastbaren Muster, die Datenbasis wächst") + '</span><button type="button" data-ins-refresh class="hover:text-slate-300">↻ neu berechnen</button></div><div class="flex flex-wrap gap-2">' + chipHtml + "</div>" +
       '<div class="text-xs text-slate-500">Eintragen lassen</div><div class="flex flex-wrap gap-2">' + fillChips + "</div>" +
       '<div class="flex gap-2 items-end"><textarea id="ins-input" rows="1" placeholder="Frag etwas zu Training, Schlaf, Geld, Noten \u2026 oder schreib \u201e\u00fcberrasche mich\u201c" class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100 resize-none">' + esc(draft) + "</textarea>" +
       '<button type="button" data-ins-send class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium' + (busy ? " opacity-50" : "") + '">Senden</button></div>' +
@@ -4793,7 +5047,7 @@
     loadChat();
     let h = document.getElementById("ins2-host");
     if (!h) { h = document.createElement("div"); h.id = "ins2-host"; app.insertBefore(h, app.firstChild); }
-    const rows = getTable(), fnd = findings(rows);
+    const rows = getTable(), fnd = getFindings();
     const nDays = rows.filter(r => r.sleep != null || r.train_min > 0).length;
     h.innerHTML = chatHtml(fnd, rows, nDays);
     const box = document.getElementById("ins-msgs");
@@ -4812,6 +5066,9 @@
       saveCfg({ key: k.trim(), model: m.trim() || DEFAULT_MODEL, fallback: fbEl ? fbEl.value.trim() : FALLBACK_MODEL, tools: tlEl ? tlEl.value : "auto" }); showCfg = false; const d = draft; render(); if (d && k.trim()) send(d);
     }
     else if (q("[data-ins-clear]")) { msgs = []; saveChat(); render(); }
+    else if (q("[data-ins-sumnew]")) summary(true);
+    else if (q("[data-ins-sum]")) summary(false);
+    else if (q("[data-ins-refresh]")) { fndCache = null; render(); }
     else if ((b = q("[data-ins-act]"))) actClick(Number(b.getAttribute("data-i")), Number(b.getAttribute("data-j")), b.getAttribute("data-ins-act"));
     else if ((b = q("[data-ins-actall]"))) actAll(Number(b.getAttribute("data-i")));
     else if ((b = q("[data-ins-delev]"))) { const id = b.getAttribute("data-ins-delev"); writeEvents(readEvents().filter(e => e.id !== id)).then(render); }
