@@ -4279,7 +4279,7 @@
   //           (2) Chat mit Gemini ueber alle Module (Schlaf, Training, Stimmung, Geld, Noten, Termine).
   // Der API-Schluessel bleibt nur auf diesem Geraet (localStorage), er wird nie in die Cloud synchronisiert.
   const LS_CFG = "lifeosmeta_gemini", LS_CHAT = "lifeosmeta_insight_chat";
-  const DAYS = 90, DEFAULT_MODEL = "gemini-3.8-flash";
+  const DAYS = 90, DEFAULT_MODEL = "gemini-3.8-flash", FALLBACK_MODEL = "gemini-3.5-flash-lite";
   const MOODN = { super: 4, ok: 3, mittel: 2, muede: 1 };
   const MOODL = ["", "m\u00fcde", "mittel", "gut", "super"];
   // [Name, Einheit, Nachkommastellen]
@@ -4302,7 +4302,8 @@
     "Die Datenbasis ist klein: weise bei schwachen oder zuf\u00e4lligen Mustern darauf hin. Korrelation ist keine Ursache.",
     "Keine medizinischen Diagnosen oder Behandlungsempfehlungen. Training und Alltag darfst du einordnen und Ideen zum Ausprobieren geben.",
     "Fasse dich kurz (meist unter 150 W\u00f6rter), nutze h\u00f6chstens kurze Listen. Geldbetr\u00e4ge in CHF.",
-    "Stimmung: 1 = m\u00fcde, 2 = mittel, 3 = gut, 4 = super. Wochentag wd: 0 = Montag ... 6 = Sonntag."
+    "Stimmung: 1 = m\u00fcde, 2 = mittel, 3 = gut, 4 = super. Wochentag wd: 0 = Montag ... 6 = Sonntag.",
+    "Schreibe Zahlen und Formeln als normalen Text, ohne LaTeX und ohne Dollarzeichen (also r = 0.29 und n = 64, nicht $r = 0.29$). Verwende nur gew\u00f6hnliche Zeichen, keine Formelsprache."
   ].join("\n");
 
   const INC = ["Geschenke", "Arbeit", "Sonstiges", "Taschengeld"];
@@ -4323,9 +4324,18 @@
   const median = l => { const s = l.slice().sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   const fmt = (v, d) => (v == null || !isFinite(v)) ? "\u2013" : (v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(d || 0).replace(/\B(?=(\d{3})+(?!\d))/g, "\u2019");
   const fv = (k, v) => fmt(v, VAR[k][2]) + (VAR[k][1] ? " " + VAR[k][1] : "");
-  const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/^\s*[-*\u2022]\s+(.*)$/gm, "\u2022 $1").replace(/\n/g, "<br>");
+  /* TEXFIX_V7Z */
+  function texClean(s) {
+    const map = [[/\\times/g, "\u00d7"], [/\\cdot/g, "\u00b7"], [/\\approx/g, "\u2248"], [/\\leq?\b/g, "\u2264"], [/\\geq?\b/g, "\u2265"], [/\\pm/g, "\u00b1"],
+      [/\\rightarrow|\\to\b/g, "\u2192"], [/\\%/g, "%"], [/\\(?:text|mathrm|mathbf|textbf)\{([^}]*)\}/g, "$1"], [/\^2\b/g, "\u00b2"], [/\\[,;!]/g, " "]];
+    const fix = t => map.reduce((a, m) => a.replace(m[0], m[1]), t);
+    return String(s == null ? "" : s)
+      .replace(/\$\$([\s\S]+?)\$\$/g, (m, t) => fix(t))
+      .replace(/\$([A-Za-z0-9\\(-](?:[^$\n]{0,120}[^\s$])?)\$/g, (m, t) => fix(t));
+  }
+  const md = s => esc(texClean(s)).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/^\s*[-*\u2022]\s+(.*)$/gm, "\u2022 $1").replace(/\n/g, "<br>");
 
-  function cfg() { try { const c = JSON.parse(localStorage.getItem(LS_CFG) || "{}"); return { key: c.key || "", model: c.model || DEFAULT_MODEL }; } catch (e) { return { key: "", model: DEFAULT_MODEL }; } }
+  function cfg() { try { const c = JSON.parse(localStorage.getItem(LS_CFG) || "{}"); return { key: c.key || "", model: c.model || DEFAULT_MODEL, tools: ["auto", "on", "off"].includes(c.tools) ? c.tools : "auto", fallback: typeof c.fallback === "string" ? c.fallback : FALLBACK_MODEL }; } catch (e) { return { key: "", model: DEFAULT_MODEL, tools: "auto", fallback: FALLBACK_MODEL }; } }
   function saveCfg(c) { try { localStorage.setItem(LS_CFG, JSON.stringify(c)); } catch (e) {} }
   function loadChat() { if (loaded) return; loaded = true; try { const m = JSON.parse(localStorage.getItem(LS_CHAT) || "[]"); if (Array.isArray(m)) msgs = m.slice(-30); } catch (e) {} }
   function saveChat() { try { localStorage.setItem(LS_CHAT, JSON.stringify(msgs.slice(-30))); } catch (e) {} }
@@ -4649,28 +4659,62 @@
     } finally { clearTimeout(to); }
   }
 
+  /* SPEED_V7Y */
+  // Code-Analyse nur, wenn die Frage nach Mustern/Vergleichen/Rechnen klingt (oder kurze Folgefrage dazu)
+  const ANALYSIS_RE = /zusammenh|muster|vergleich|korrel|einfluss|ursache|warum|wieso|steckt hinter|\u00fcberrasch|ueberrasch|trend|durchschnitt|schnitt|mittelwert|prozent|statistik|verz\u00f6gert|verzoegert|am besten|am meisten|am wenigsten|h\u00e4ng|haeng|mit und ohne|wie oft|entwicklung/i;
+  function needTools(history, mode) {
+    if (mode === "on") return true;
+    if (mode === "off") return false;
+    const us = history.filter(m => m.role === "user"), q = m => String((m && (m.q || m.text)) || "");
+    const last = us[us.length - 1];
+    if (!last) return true;
+    if (ANALYSIS_RE.test(q(last))) return true;
+    const prev = us[us.length - 2];
+    return !!(prev && q(last).length < 45 && ANALYSIS_RE.test(q(prev)));
+  }
+  const TRANSIENT = [500, 502, 503, 504];
+  const sleepX = ms => new Promise(res => setTimeout(res, ms));
+  const msgOf = r => (r && r.data && r.data.error && r.data.error.message) || "";
+  let lastVia = "";
+  async function callOne(c, model, system, contents, useTools) {
+    const cc = Object.assign({}, c, { model });
+    let r = await callGemini(cc, system, contents, useTools);
+    if (useTools && !r.ok && r.status === 400 && /tool|code.?execution|unsupported/i.test(msgOf(r))) r = await callGemini(cc, system, contents, false);
+    return r;
+  }
+  // Hauptmodell; bei 5xx einmal wiederholen, bei 5xx/429 danach das Ausweichmodell
+  async function callRobust(c, system, contents, useTools) {
+    let r = await callOne(c, c.model, system, contents, useTools);
+    if (!r.ok && TRANSIENT.includes(r.status)) { await sleepX(1500); r = await callOne(c, c.model, system, contents, useTools); }
+    const fb = (c.fallback || "").trim();
+    if (!r.ok && fb && fb !== c.model && (TRANSIENT.includes(r.status) || r.status === 429)) {
+      const r2 = await callOne(c, fb, system, contents, useTools);
+      if (r2.ok) { lastVia = fb; return r2; }
+    }
+    return r;
+  }
+
   function errText(r) {
     const m = (r.data && r.data.error && r.data.error.message) || "";
     if (r.status === 400 && /api key/i.test(m)) return "Der API-Schl\u00fcssel wird nicht akzeptiert. Pr\u00fcfe ihn in den Einstellungen (\u2699).";
     if (r.status === 401 || r.status === 403) return "Zugriff abgelehnt (" + r.status + "). Pr\u00fcfe den Schl\u00fcssel und ob die Gemini API f\u00fcr dein Google-Projekt aktiv ist.";
     if (r.status === 404) return "Das Modell wurde nicht gefunden. \u00c4ndere den Modellnamen in den Einstellungen (\u2699), z. B. auf gemini-3.5-flash.";
+    if (TRANSIENT.includes(r.status)) return "Google ist gerade \u00fcberlastet (" + r.status + "), auch das Ausweichmodell war nicht erreichbar. Versuche es in ein bis zwei Minuten nochmal oder w\u00e4hle ein anderes Modell in den Einstellungen (\u2699).";
     if (r.status === 429) return "Das Gratis-Kontingent ist gerade aufgebraucht. Versuche es in ein paar Minuten nochmal.";
     return "Fehler " + r.status + (m ? ": " + m : "");
   }
 
   async function ask(history) {
     const c = cfg(), rows = getTable(), fnd = findings(rows);
-    const system = systemPrompt() + "\n\n" + buildContext(rows, fnd);
+    const useTools = needTools(history, c.tools); lastVia = "";
+    const system = systemPrompt() + "\n\n" + buildContext(rows, fnd) + (useTools ? "" : "\n\nHINWEIS: F\u00fcr diese Frage ist das Code-Werkzeug nicht aktiv. Rechne nur Einfaches im Kopf, nenne keine Zahlen, die du nicht direkt aus den Daten ablesen kannst, und schlage bei echten Mustern vor, die Frage als Analysefrage zu stellen (z. B. \u201eWas h\u00e4ngt mit \u2026 zusammen?\u201c).");
     const ST = { pending: "noch nicht bestätigt", done: "ausgeführt", no: "verworfen", err: "fehlgeschlagen" };
     const contents = history.filter(m => !m.err).map(m => {
       let t = m.q || m.text;
       if (m.acts && m.acts.length) t += "\n" + m.acts.filter(x => x.a).map(x => "[App: " + actText(x.a) + " – " + ST[x.st] + "]").join("\n");
       return { role: m.role === "user" ? "user" : "model", parts: [{ text: t }] };
     });
-    let r = await callGemini(c, system, contents, true);
-    if (!r.ok && r.status === 400 && /tool|code.?execution|unsupported/i.test((r.data && r.data.error && r.data.error.message) || "")) {
-      r = await callGemini(c, system, contents, false);
-    }
+    const r = await callRobust(c, system, contents, useTools);
     if (!r.ok) throw new Error(errText(r));
     const cand = r.data && r.data.candidates && r.data.candidates[0];
     const parts = (cand && cand.content && cand.content.parts) || [];
@@ -4686,7 +4730,7 @@
     const sur = /^\s*(\u00fc|ue)berrasch\w*(\s+mich)?\s*[.!?]*\s*$/i.test(text);
     msgs.push({ role: "user", text, q: sur ? SURPRISE : text });
     draft = ""; busy = true; saveChat(); render();
-    try { const p = parseActions(await ask(msgs)); msgs.push({ role: "model", text: p.text, acts: p.acts }); }
+    try { const p = parseActions(await ask(msgs)); msgs.push({ role: "model", text: p.text, acts: p.acts, via: lastVia || undefined }); }
     catch (e) { msgs.push({ role: "model", text: "\u26a0\ufe0f " + (e && e.name === "AbortError" ? "Zeit\u00fcberschreitung. Versuche es nochmal." : (e && e.message) || "Unbekannter Fehler"), err: true }); }
     busy = false; saveChat(); render();
   }
@@ -4719,7 +4763,7 @@
     const fillChips = FILL.map(f => '<button type="button" data-ins-fill="' + esc(f[1]) + '" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 hover:bg-slate-700">' + f[0] + "</button>").join("");
     const list = msgs.map((m, i) => m.role === "user"
       ? '<div class="flex justify-end"><div class="max-w-[85%] rounded-2xl rounded-br-md bg-teal-700 text-white text-sm px-3.5 py-2">' + esc(m.text) + "</div></div>"
-      : '<div class="flex justify-start"><div class="max-w-[92%]"><div class="rounded-2xl rounded-bl-md ' + (m.err ? "bg-amber-950 text-amber-200" : "bg-slate-800 text-slate-100") + ' text-sm px-3.5 py-2 leading-relaxed">' + md(m.text) + "</div>" + actHtml(m, i) + "</div></div>").join("");
+      : '<div class="flex justify-start"><div class="max-w-[92%]"><div class="rounded-2xl rounded-bl-md ' + (m.err ? "bg-amber-950 text-amber-200" : "bg-slate-800 text-slate-100") + ' text-sm px-3.5 py-2 leading-relaxed">' + md(m.text) + "</div>" + (m.via ? '<div class="text-[11px] text-slate-500 mt-1">Antwort von ' + esc(m.via) + " (Hauptmodell war \u00fcberlastet)</div>" : "") + actHtml(m, i) + "</div></div>").join("");
     const thinking = busy ? '<div class="flex justify-start"><div class="rounded-2xl rounded-bl-md bg-slate-800 text-slate-400 text-sm px-3.5 py-2">Analysiere deine Daten \u2026</div></div>' : "";
     const notes = readNotes();
     const notesHtml = notes.length ? '<div class="pt-2 border-t border-slate-800 space-y-1"><div class="text-slate-400">Gemerkte Notizen (' + notes.length + ")</div>" + notes.map(n => '<div class="flex items-start justify-between gap-2"><span>' + esc(n.text) + '</span><button type="button" data-ins-delnote="' + esc(n.id) + '" class="text-slate-500 hover:text-slate-200 shrink-0" aria-label="Löschen">✕</button></div>').join("") + "</div>" : "";
@@ -4730,6 +4774,8 @@
         '<div>Gemini-API-Schl\u00fcssel (kostenlos unter <span class="text-teal-300">aistudio.google.com/apikey</span>). Er bleibt nur auf diesem Ger\u00e4t und wird nicht in die Cloud synchronisiert. Beim Fragen gehen die Tageswerte der letzten ' + DAYS + ' Tage (Schlaf, Training, Stimmung, Ausgaben, Noten, Termine) sowie Titel und Zeit der Termine in den n\u00e4chsten 3 Wochen an Google.</div>' +
         '<input id="ins-key" type="password" autocomplete="off" placeholder="API-Schl\u00fcssel" value="' + esc(c.key) + '" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100">' +
         '<input id="ins-model" type="text" placeholder="Modell" value="' + esc(c.model) + '" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100">' +
+        '<div class="text-slate-400">Ausweichmodell bei \u00dcberlastung (leer = kein Ausweichen)</div><input id="ins-fb" type="text" placeholder="Ausweichmodell" value="' + esc(c.fallback) + '" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100">' +
+        '<div class="text-slate-400">Code-Analyse (Gemini rechnet mit Python, genauer, aber langsamer)</div><select id="ins-tools" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100"><option value="auto"' + (c.tools === "auto" ? " selected" : "") + '>Automatisch (nur bei Analysefragen)</option><option value="on"' + (c.tools === "on" ? " selected" : "") + '>Immer</option><option value="off"' + (c.tools === "off" ? " selected" : "") + '>Nie (am schnellsten)</option></select>' +
         '<button type="button" data-ins-save class="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-sm">Speichern</button>' + notesHtml + evHtml + "</div>" : "";
     return '<div class="fd-card space-y-3 mb-6"><div class="flex items-center justify-between gap-2"><h2 class="text-base font-semibold">Dein Assistent</h2>' +
       '<div class="flex gap-3 text-xs text-slate-400">' + (msgs.length ? '<button type="button" data-ins-clear class="hover:text-slate-200">Verlauf l\u00f6schen</button>' : "") + '<button type="button" data-ins-cfg class="hover:text-slate-200" aria-label="Einstellungen">\u2699 Einstellungen</button></div></div>' +
@@ -4762,7 +4808,8 @@
     else if (q("[data-ins-cfg]")) { showCfg = !showCfg; render(); }
     else if (q("[data-ins-save]")) {
       const k = (document.getElementById("ins-key") || {}).value || "", m = (document.getElementById("ins-model") || {}).value || "";
-      saveCfg({ key: k.trim(), model: m.trim() || DEFAULT_MODEL }); showCfg = false; const d = draft; render(); if (d && k.trim()) send(d);
+      const fbEl = document.getElementById("ins-fb"), tlEl = document.getElementById("ins-tools");
+      saveCfg({ key: k.trim(), model: m.trim() || DEFAULT_MODEL, fallback: fbEl ? fbEl.value.trim() : FALLBACK_MODEL, tools: tlEl ? tlEl.value : "auto" }); showCfg = false; const d = draft; render(); if (d && k.trim()) send(d);
     }
     else if (q("[data-ins-clear]")) { msgs = []; saveChat(); render(); }
     else if ((b = q("[data-ins-act]"))) actClick(Number(b.getAttribute("data-i")), Number(b.getAttribute("data-j")), b.getAttribute("data-ins-act"));
