@@ -222,6 +222,166 @@
       }
     };
 
+    /* OFFLINE_V1_START */
+    // Offline-Faehigkeit: Aenderungen vormerken ("dirty"), bei Verbindung in Supabase speichern.
+    const OfflineSync = (function () {
+      const DIRTY_KEY = "lifeosmeta_dirty";
+      const SERVER_KEYS = ["body", "calendar"];   // werden von den Sync-Skripten geschrieben, nie vom Browser
+      const PASS_KEYS = ["supabase_config", "test"].concat(SERVER_KEYS);
+      const AMBER = "text-xs px-2.5 py-1 rounded-full bg-amber-950 text-amber-300 border border-amber-700/60";
+      const SKY = "text-xs px-2.5 py-1 rounded-full bg-sky-950 text-sky-300 border border-sky-700/60";
+      let attached = false, syncing = false, notice = "", noticeTimer = null;
+
+      const online = () => navigator.onLine !== false;
+      const ready = () => !!(sbClient && currentUser);
+      const readDirty = () => {
+        try { const d = JSON.parse(localStorage.getItem(DIRTY_KEY) || "[]"); return Array.isArray(d) ? d : []; } catch (e) { return []; }
+      };
+      const saveDirty = l => { try { localStorage.setItem(DIRTY_KEY, JSON.stringify(l)); } catch (e) {} };
+      const markDirty = k => { const d = readDirty(); if (!d.includes(k)) { d.push(k); saveDirty(d); } };
+      const clearDirty = k => saveDirty(readDirty().filter(x => x !== k));
+      const cfgOk = () => { try { const c = readLocal("supabase_config", null); return !!(c && c.url && c.anonKey); } catch (e) { return false; } };
+
+      function say(msg) {
+        notice = msg;
+        if (noticeTimer) clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => { notice = ""; updateStatusBadge(); }, 9000);
+        updateStatusBadge();
+      }
+
+      // Status-Abzeichen oben: Offline / Synchronisiere / offene Aenderungen
+      const baseBadge = updateStatusBadge;
+      updateStatusBadge = function () {
+        baseBadge();
+        const el = document.getElementById("sync-status");
+        if (!el) return;
+        const n = cfgOk() ? readDirty().length : 0;
+        el.onclick = null; el.style.cursor = "";
+        if (!online()) { el.textContent = "Offline" + (n ? " \u00b7 " + n + " offen" : ""); el.className = AMBER; }
+        else if (syncing) { el.textContent = "Synchronisiere \u2026"; el.className = SKY; }
+        else if (notice) { el.textContent = notice; el.className = AMBER; }
+        else if (n) { el.textContent = n + " \u00c4nderung" + (n > 1 ? "en" : "") + " offen \u2013 tippen"; el.className = AMBER; el.style.cursor = "pointer"; el.onclick = () => syncNow(); }
+      };
+
+      // Speichern: lokal sofort, Cloud wenn moeglich, sonst vormerken
+      const origSet = Store.set.bind(Store);
+      Store.set = async function (key, value) {
+        if (PASS_KEYS.includes(key)) return origSet(key, value);
+        const ts = new Date().toISOString();
+        writeLocal(key, value, ts);
+        if (!cfgOk()) return;
+        markDirty(key);
+        updateStatusBadge();
+        if (!ready() || !online()) return;
+        try {
+          const r = await sbClient.from("user_state").upsert(
+            { user_id: currentUser.id, module_key: key, payload: value, updated_at: ts },
+            { onConflict: "user_id,module_key" });
+          if (r && r.error) { console.error("Supabase Sync-Fehler:", r.error.message); markDirty(key); }
+          else clearDirty(key);
+        } catch (e) { console.warn("Sync nicht moeglich:", e && e.message); markDirty(key); }
+        updateStatusBadge();
+      };
+
+      // Lesen: Module mit offenen Aenderungen nie mit dem alten Cloud-Stand ueberschreiben
+      const origGet = Store.get.bind(Store);
+      Store.get = async function (key, fallback) {
+        if (fallback === undefined) fallback = null;
+        const local = () => { const v = readLocal(key, undefined); return v !== undefined ? v : fallback; };
+        if (readDirty().includes(key)) return local();
+        try { return await origGet(key, fallback); } catch (e) { return local(); }
+      };
+
+      // Offene Aenderungen hochladen. Ist die Cloud-Version inzwischen neuer, gewinnt sie
+      // und die lokale Kopie wird unter lifeosmeta_conflict_<modul> gesichert.
+      async function flush() {
+        const keys = readDirty();
+        const out = { pending: keys.length, conflicts: [] };
+        if (!keys.length || !ready() || !online()) return out;
+        const tsMap = readTs();
+        for (const key of keys) {
+          const raw = localStorage.getItem("lifeos_" + key);
+          let value;
+          try { value = raw === null ? undefined : JSON.parse(raw); } catch (e) { value = undefined; }
+          if (value === undefined) { clearDirty(key); continue; }
+          const lts = tsMap[key] || new Date().toISOString();
+          try {
+            const q = await sbClient.from("user_state").select("updated_at")
+              .eq("user_id", currentUser.id).eq("module_key", key).maybeSingle();
+            if (q.error) throw new Error(q.error.message);
+            if (q.data && Date.parse(q.data.updated_at) > Date.parse(lts)) {
+              try { localStorage.setItem("lifeosmeta_conflict_" + key, JSON.stringify({ at: new Date().toISOString(), local_ts: lts, value })); } catch (e) {}
+              out.conflicts.push(key); clearDirty(key); continue;
+            }
+            const up = await sbClient.from("user_state").upsert(
+              { user_id: currentUser.id, module_key: key, payload: value, updated_at: lts },
+              { onConflict: "user_id,module_key" });
+            if (up.error) throw new Error(up.error.message);
+            clearDirty(key);
+          } catch (e) { out.error = e.message; break; }
+        }
+        out.pending = readDirty().length;
+        return out;
+      }
+
+      // Pull: erst offene Aenderungen hochladen, dann Cloud-Stand holen
+      const origPull = Store.pullCloudToLocal.bind(Store);
+      Store.pullCloudToLocal = async function (force) {
+        if (!ready() || !online()) return { changed: 0 };
+        const f = await flush();
+        if (f.conflicts.length) { console.warn("Offline-Konflikt, lokale Kopie gesichert:", f.conflicts.join(", ")); say("Konflikt: " + f.conflicts.join(", ")); }
+        if (readDirty().length) return { changed: 0, error: "Es warten noch Aenderungen auf den Upload." };
+        return origPull(force);
+      };
+
+      async function syncNow() {
+        if (syncing || !online() || !sbClient) return;
+        syncing = true; updateStatusBadge();
+        try {
+          if (!currentUser) {
+            try { const s = await sbClient.auth.getSession(); currentUser = (s && s.data && s.data.session && s.data.session.user) || null; } catch (e) {}
+          }
+          if (currentUser) {
+            const r = await Store.pullCloudToLocal();
+            if (r && r.changed) renderView();
+          }
+        } catch (e) { console.warn("Sync-Fehler:", e && e.message); }
+        syncing = false; updateStatusBadge();
+      }
+
+      function attach() {
+        if (attached || !sbClient) return;
+        attached = true;
+        sbClient.auth.onAuthStateChange((ev, session) => {
+          if (session && session.user && !currentUser) { currentUser = session.user; updateStatusBadge(); setTimeout(syncNow, 0); }
+        });
+      }
+
+      // Start: nie an Supabase haengen bleiben (3,5 s Zeitlimit, Fehler abfangen)
+      async function boot() {
+        let done = false, late = false;
+        const initP = Promise.resolve().then(() => initSupabase())
+          .catch(e => console.warn("Supabase-Init:", e && e.message))
+          .then(() => { done = true; });
+        await Promise.race([initP, new Promise(r => setTimeout(r, 3500))]);
+        if (!done) late = true;
+        try { await renderView(); } catch (e) { console.error("renderView:", e); }
+        initP.then(() => {
+          attach(); updateStatusBadge();
+          if (late) renderView();
+          if (readDirty().length || (sbClient && !currentUser)) syncNow();
+        });
+      }
+
+      window.addEventListener("online", () => { updateStatusBadge(); setTimeout(syncNow, 800); });
+      window.addEventListener("offline", () => updateStatusBadge());
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && online() && (readDirty().length || (sbClient && !currentUser))) syncNow();
+      });
+      return { boot, syncNow, flush, pending: () => readDirty().length };
+    })();
+    /* OFFLINE_V1_END */
+
     function createMoneyModule(hostEl) {
       const INC = ["Geschenke", "Arbeit", "Sonstiges", "Taschengeld", "Geldtransfer"];
       const EXP = ["Lebensmittel", "Ausgang", "Kleidung/Schuhe", "Freizeit", "Coiffeur", "Geschenke", "Anschaffungen", "Körperpflege", "Krankenkasse", "Handy", "Abos", "Hobbybeiträge", "ÖV-Abo", "Versicherungen", "Miete", "Geldtransfer"];
@@ -2592,8 +2752,7 @@
 
     (async () => {
       renderNav();
-      await initSupabase();
-      await renderView();
+      await OfflineSync.boot();
     })();
   </script>
 
