@@ -5715,7 +5715,7 @@
   }
 
   function chk(t, dot) {
-    if (t.done) return `<span class="mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${dot} flex items-center justify-center text-[10px] leading-none text-teal-300">✓</span>`;
+    if (t.done) return `<button type="button" onclick="todoDone('${esc(t.id)}','${esc(t.list)}')" title="Wieder oeffnen" class="mt-0.5 h-5 w-5 shrink-0 rounded-full border-2 ${dot} flex items-center justify-center text-[10px] leading-none text-teal-300">✓</button>`;
     return `<button type="button" onclick="todoDone('${esc(t.id)}','${esc(t.list)}')" title="Erledigt" class="mt-0.5 h-5 w-5 shrink-0 rounded-full border-2 ${dot} hover:bg-teal-700/40"></button>`;
   }
   function row(t, ctx, multi, opts) {
@@ -5821,15 +5821,15 @@
   };
   window.todoDone = async function (id, list) {
     const d = data(); if (!d) return;
-    const t = d.tasks.find(x => x.id === id); if (!t || t.done) return;
+    const t = d.tasks.find(x => x.id === id); if (!t) return;
     if (!sbClient || !currentUser) { msg = "Nicht angemeldet."; rerender(); return; }
-    t.done = true; t.completed = new Date().toISOString(); msg = "";
+    const neu = !t.done; t.done = neu; t.completed = neu ? new Date().toISOString() : ""; msg = "";
     writeLocal("todo", d, new Date().toISOString()); rerender();
     try {
-      const r = await sbClient.functions.invoke("todo-done", { body: { list: list, id: id } });
+      const r = await sbClient.functions.invoke("todo-done", { body: { list: list, id: id, done: neu } });
       if (r.error) throw new Error(r.error.message || "Fehler");
     } catch (e) {
-      t.done = false; t.completed = ""; msg = "Abhaken fehlgeschlagen: " + (e && e.message || e);
+      t.done = !neu; t.completed = ""; msg = "Aenderung fehlgeschlagen: " + (e && e.message || e);
       writeLocal("todo", d, new Date().toISOString()); rerender();
     }
   };
