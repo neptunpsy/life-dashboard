@@ -5714,6 +5714,10 @@
     return { g, today, byId, nOpen: open.length };
   }
 
+  function chk(t, dot) {
+    if (t.done) return `<span class="mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${dot} flex items-center justify-center text-[10px] leading-none text-teal-300">✓</span>`;
+    return `<button type="button" onclick="todoDone('${esc(t.id)}','${esc(t.list)}')" title="Erledigt" class="mt-0.5 h-5 w-5 shrink-0 rounded-full border-2 ${dot} hover:bg-teal-700/40"></button>`;
+  }
   function row(t, ctx, multi, opts) {
     const o = opts || {};
     const parent = t.parent ? ctx.byId.get(t.parent) : null;
@@ -5723,7 +5727,7 @@
     if (t.notes) sub.push(esc(String(t.notes).split("\n")[0].slice(0, 90)));
     const dot = t.done ? "border-teal-600 bg-teal-700/40" : late ? "border-amber-500" : "border-slate-500";
     return `<div class="flex gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5 ${t.done ? "opacity-60" : ""}">
-      <span class="mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${dot} flex items-center justify-center text-[10px] leading-none text-teal-300">${t.done ? "✓" : ""}</span>
+      ${chk(t, dot)}
       <div class="min-w-0 flex-1">
         <div class="${t.done ? "line-through text-slate-400" : "font-medium"} break-words">${esc(t.title)}</div>
         ${sub.length ? `<div class="text-xs text-slate-400 truncate">${sub.join(" · ")}</div>` : ""}
@@ -5789,7 +5793,7 @@
     const multi = (Array.isArray(d.lists) ? d.lists.length : 0) > 1;
     const rows = list.slice(0, MAX).map(t => {
       const late = t.due < ctx.today;
-      return `<div class="text-sm flex gap-2 items-baseline"><span class="h-2 w-2 shrink-0 rounded-full self-center ${late ? "bg-amber-400" : "bg-teal-500"}"></span><span class="truncate flex-1">${esc(t.title)}</span><span class="text-xs whitespace-nowrap ${late ? "text-amber-300" : "text-slate-500"}">${late ? esc(dueLabel(t.due, ctx.today)) : (multi && t.listTitle ? esc(t.listTitle) : "")}</span></div>`;
+      return `<div class="text-sm flex gap-2 items-baseline"><button type="button" onclick="event.stopPropagation();todoDone('${esc(t.id)}','${esc(t.list)}')" title="Erledigt" class="h-4 w-4 shrink-0 rounded-full border-2 self-center ${late ? "border-amber-400" : "border-teal-500"}"></button><span class="truncate flex-1">${esc(t.title)}</span><span class="text-xs whitespace-nowrap ${late ? "text-amber-300" : "text-slate-500"}">${late ? esc(dueLabel(t.due, ctx.today)) : (multi && t.listTitle ? esc(t.listTitle) : "")}</span></div>`;
     }).join("");
     const more = list.length > MAX ? `<p class="text-xs text-slate-400">+ ${list.length - MAX} weitere</p>` : "";
     const badge = g.overdue.length ? `<span class="text-xs px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-700/60">${g.overdue.length} überfällig</span>` : "";
@@ -5814,6 +5818,20 @@
     } catch (e) { msg = "Fehler: " + (e && e.message || e); }
     loading = false;
     if (activeTab === "todo") renderTodo();
+  };
+  window.todoDone = async function (id, list) {
+    const d = data(); if (!d) return;
+    const t = d.tasks.find(x => x.id === id); if (!t || t.done) return;
+    if (!sbClient || !currentUser) { msg = "Nicht angemeldet."; rerender(); return; }
+    t.done = true; t.completed = new Date().toISOString(); msg = "";
+    writeLocal("todo", d, new Date().toISOString()); rerender();
+    try {
+      const r = await sbClient.functions.invoke("todo-done", { body: { list: list, id: id } });
+      if (r.error) throw new Error(r.error.message || "Fehler");
+    } catch (e) {
+      t.done = false; t.completed = ""; msg = "Abhaken fehlgeschlagen: " + (e && e.message || e);
+      writeLocal("todo", d, new Date().toISOString()); rerender();
+    }
   };
   window.todoStartCard = todoStartCard;
   window.renderTodo = renderTodo;
