@@ -52,12 +52,13 @@
 </section>
 <!-- GARMIN_V2_END -->
 
-  <nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 border-t border-slate-800 grid grid-cols-7 text-[11px] z-20"></nav>
+  <nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 border-t border-slate-800 grid grid-cols-8 text-[10.5px] z-20"></nav>
 
   <script>
     const TABS = [
       { id: "start", label: "Start" },
       { id: "calendar", label: "Kalender" },
+      { id: "todo", label: "ToDo" },
       { id: "body", label: "Garmin" },
       { id: "grades", label: "Noten" },
       { id: "money", label: "Geld" },
@@ -226,7 +227,7 @@
     // Offline-Faehigkeit: Aenderungen vormerken ("dirty"), bei Verbindung in Supabase speichern.
     const OfflineSync = (function () {
       const DIRTY_KEY = "lifeosmeta_dirty";
-      const SERVER_KEYS = ["body", "calendar"];   // werden von den Sync-Skripten geschrieben, nie vom Browser
+      const SERVER_KEYS = ["body", "calendar", "todo"];   // werden von den Sync-Skripten geschrieben, nie vom Browser
       const PASS_KEYS = ["supabase_config", "test"].concat(SERVER_KEYS);
       const AMBER = "text-xs px-2.5 py-1 rounded-full bg-amber-950 text-amber-300 border border-amber-700/60";
       const SKY = "text-xs px-2.5 py-1 rounded-full bg-sky-950 text-sky-300 border border-sky-700/60";
@@ -2457,6 +2458,7 @@
         ${startStatusBar()}
         ${startGarminCard()}
         ${moodStartCard()}
+        ${typeof todoStartCard === "function" ? todoStartCard() : ""}
         ${startWeatherCard()}
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           ${calendarStartCard()}
@@ -2480,6 +2482,8 @@
         moneyModule = createMoneyModule(document.getElementById("money-host"));
       } else if (activeTab === "calendar") {
         renderCalendar();
+      } else if (activeTab === "todo") {
+        if (typeof renderTodo === "function") renderTodo();
       } else if (activeTab === "body") {
         if (typeof window.renderGarminUi === "function") window.renderGarminUi();
       } else if (activeTab === "more") {
@@ -5657,6 +5661,165 @@
 })();
 </script>
 <!-- RUECKBLICK_V1_END -->
+
+<!-- TODO_V1_START -->
+<script id="todo-v1">
+(function () {
+  "use strict";
+  // ToDo: Google Tasks (per sync_todo.py nach Supabase, Modul "todo"). Nur Ansicht, abhaken geht in Google Tasks / Tasks.org.
+  // Payload: { synced, lists:[{id,title}], tasks:[{ id, list, listTitle, title, notes, due:"JJJJ-MM-TT"|"", done, completed, parent, pos, link }] }
+  let hidden = [], showDone = false, loading = false, msg = "";
+
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const key = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const todayKey = () => key(new Date());
+  const addDays = (k, n) => { const d = new Date(k + "T12:00:00"); d.setDate(d.getDate() + n); return key(d); };
+  const diffDays = (a, b) => Math.round((Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 864e5);
+
+  function data() {
+    let d = null;
+    try { d = readLocal("todo", null); } catch (e) { d = null; }
+    if (!d || !Array.isArray(d.tasks)) return null;
+    return d;
+  }
+
+  function dueLabel(due, today) {
+    if (!due) return "";
+    const n = diffDays(due, today);
+    if (n === 0) return "heute";
+    if (n === 1) return "morgen";
+    if (n === -1) return "gestern";
+    if (n < 0) return "vor " + (-n) + " Tagen";
+    return new Date(due + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short", day: "numeric", month: "numeric" });
+  }
+
+  // Aufgaben in Gruppen einteilen
+  function classify(d) {
+    const today = todayKey(), soonEnd = addDays(today, 7);
+    const byId = new Map(d.tasks.map(t => [t.id, t]));
+    const open = d.tasks.filter(t => t && !t.done && t.title);
+    const g = { overdue: [], today: [], soon: [], later: [], nodate: [], done: [] };
+    for (const t of open) {
+      if (hidden.includes(t.list)) continue;
+      if (!t.due) g.nodate.push(t);
+      else if (t.due < today) g.overdue.push(t);
+      else if (t.due === today) g.today.push(t);
+      else if (t.due <= soonEnd) g.soon.push(t);
+      else g.later.push(t);
+    }
+    for (const t of d.tasks) if (t && t.done && t.title && !hidden.includes(t.list)) g.done.push(t);
+    const byDue = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || String(a.pos || "").localeCompare(String(b.pos || "")) || String(a.title).localeCompare(String(b.title));
+    for (const k of ["overdue", "today", "soon", "later", "nodate"]) g[k].sort(byDue);
+    g.done.sort((a, b) => String(b.completed || "").localeCompare(String(a.completed || "")));
+    return { g, today, byId, nOpen: open.length };
+  }
+
+  function row(t, ctx, multi, opts) {
+    const o = opts || {};
+    const parent = t.parent ? ctx.byId.get(t.parent) : null;
+    const lbl = dueLabel(t.due, ctx.today), late = t.due && t.due < ctx.today && !t.done;
+    const sub = [];
+    if (parent) sub.push("↳ " + esc(parent.title));
+    if (t.notes) sub.push(esc(String(t.notes).split("\n")[0].slice(0, 90)));
+    const dot = t.done ? "border-teal-600 bg-teal-700/40" : late ? "border-amber-500" : "border-slate-500";
+    return `<div class="flex gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5 ${t.done ? "opacity-60" : ""}">
+      <span class="mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${dot} flex items-center justify-center text-[10px] leading-none text-teal-300">${t.done ? "✓" : ""}</span>
+      <div class="min-w-0 flex-1">
+        <div class="${t.done ? "line-through text-slate-400" : "font-medium"} break-words">${esc(t.title)}</div>
+        ${sub.length ? `<div class="text-xs text-slate-400 truncate">${sub.join(" · ")}</div>` : ""}
+      </div>
+      <div class="text-right shrink-0">
+        ${o.hideDue || !lbl ? "" : `<div class="text-xs ${late ? "text-amber-300" : "text-slate-400"} whitespace-nowrap">${esc(lbl)}</div>`}
+        ${multi && t.listTitle ? `<div class="text-[11px] text-slate-500 whitespace-nowrap">${esc(t.listTitle)}</div>` : ""}
+      </div>
+    </div>`;
+  }
+
+  function section(title, list, ctx, multi, cls, opts) {
+    if (!list.length) return "";
+    return `<div class="space-y-2"><h3 class="text-sm font-semibold ${cls || "text-teal-300"}">${esc(title)} <span class="font-normal text-slate-500">${list.length}</span></h3>${list.map(t => row(t, ctx, multi, opts)).join("")}</div>`;
+  }
+
+  // ---------- Tab ----------
+  function renderTodo() {
+    const app = document.getElementById("app");
+    if (!app) return;
+    const d = data();
+    if (!d) {
+      app.innerHTML = placeholderCard("ToDo", "Noch keine Aufgaben. Richte sync_todo.py ein (Google Tasks → Supabase) und hole sie danach unter Mehr → Cloud → „Cloud -> Lokal holen“ oder mit „Neu laden“ hier.");
+      return;
+    }
+    const lists = Array.isArray(d.lists) && d.lists.length ? d.lists : [...new Map(d.tasks.map(t => [t.list, { id: t.list, title: t.listTitle || "Aufgaben" }])).values()];
+    const multi = lists.length > 1, ctx = classify(d), g = ctx.g;
+    const synced = d.synced ? new Date(d.synced) : null, stale = synced && Date.now() - synced.getTime() > 3 * 36e5;
+    const chips = multi ? lists.map(l => `<button onclick="todoToggleList('${esc(l.id)}')" class="px-3 py-1 rounded-full border text-sm ${hidden.includes(l.id) ? "border-slate-800 text-slate-600 line-through" : "border-slate-700 text-slate-200"}">${esc(l.title)}</button>`).join("") : "";
+    const nDone = g.done.length;
+    const summary = `<div class="grid grid-cols-3 gap-2 text-center">
+      <div class="rounded-xl border ${g.overdue.length ? "border-amber-700/60 bg-amber-950/30" : "border-slate-800 bg-slate-900"} py-2.5"><div class="text-xl font-semibold tabular-nums ${g.overdue.length ? "text-amber-300" : ""}">${g.overdue.length}</div><div class="text-[11px] text-slate-400">überfällig</div></div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900 py-2.5"><div class="text-xl font-semibold tabular-nums">${g.today.length}</div><div class="text-[11px] text-slate-400">heute</div></div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900 py-2.5"><div class="text-xl font-semibold tabular-nums">${ctx.nOpen}</div><div class="text-[11px] text-slate-400">offen gesamt</div></div></div>`;
+    const any = g.overdue.length + g.today.length + g.soon.length + g.later.length + g.nodate.length;
+    app.innerHTML = `<div class="space-y-5 max-w-2xl">
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="todoReload()" class="px-3 py-1 rounded-full border border-slate-700 text-sm text-slate-200 hover:bg-slate-800">${loading ? "Lade …" : "Neu laden"}</button>
+        <button onclick="todoToggleDone()" class="px-3 py-1 rounded-full border text-sm ${showDone ? "bg-teal-700 border-teal-700 text-white" : "border-slate-700 text-slate-300 hover:bg-slate-800"}">Erledigte${nDone ? " (" + nDone + ")" : ""}</button>
+        ${msg ? `<span class="text-xs text-amber-300">${esc(msg)}</span>` : ""}
+      </div>
+      ${chips ? `<div class="flex flex-wrap gap-2">${chips}</div>` : ""}
+      ${summary}
+      ${section("Überfällig", g.overdue, ctx, multi, "text-amber-300")}
+      ${section("Heute", g.today, ctx, multi, "text-teal-300", { hideDue: true })}
+      ${section("Diese Woche", g.soon, ctx, multi)}
+      ${section("Später", g.later, ctx, multi, "text-slate-300")}
+      ${section("Ohne Datum", g.nodate, ctx, multi, "text-slate-300")}
+      ${any ? "" : `<p class="text-sm text-slate-400">Keine offenen Aufgaben. 🎉</p>`}
+      ${showDone ? section("Erledigt (letzte Tage)", g.done, ctx, multi, "text-slate-400", { hideDue: true }) : ""}
+      <p class="text-xs ${stale ? "text-amber-400" : "text-slate-500"}">${synced ? "Zuletzt synchronisiert: " + synced.toLocaleString("de-CH") + (stale ? " (veraltet, GitHub-Action „ToDo-Sync“ prüfen)" : "") : ""} · Abhaken in Google Tasks oder Tasks.org.</p>
+    </div>`;
+  }
+
+  // ---------- Startseite: heute + frueher ----------
+  function todoStartCard() {
+    const d = data();
+    const shell = inner => `<div onclick="switchTab('todo')" class="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-5 md:p-6 space-y-2 hover:border-teal-600/60">${inner}</div>`;
+    if (!d) return shell(`<h2 class="text-sm font-medium text-teal-300">Aufgaben heute</h2><p class="text-sm text-slate-400">Noch nicht synchronisiert.</p>`);
+    const saved = hidden; hidden = [];           // die Startseite zeigt immer alle Listen
+    const ctx = classify(d); hidden = saved;
+    const g = ctx.g, list = g.overdue.concat(g.today), MAX = 6;
+    const multi = (Array.isArray(d.lists) ? d.lists.length : 0) > 1;
+    const rows = list.slice(0, MAX).map(t => {
+      const late = t.due < ctx.today;
+      return `<div class="text-sm flex gap-2 items-baseline"><span class="h-2 w-2 shrink-0 rounded-full self-center ${late ? "bg-amber-400" : "bg-teal-500"}"></span><span class="truncate flex-1">${esc(t.title)}</span><span class="text-xs whitespace-nowrap ${late ? "text-amber-300" : "text-slate-500"}">${late ? esc(dueLabel(t.due, ctx.today)) : (multi && t.listTitle ? esc(t.listTitle) : "")}</span></div>`;
+    }).join("");
+    const more = list.length > MAX ? `<p class="text-xs text-slate-400">+ ${list.length - MAX} weitere</p>` : "";
+    const badge = g.overdue.length ? `<span class="text-xs px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-700/60">${g.overdue.length} überfällig</span>` : "";
+    return shell(`<div class="flex items-center justify-between gap-2"><h2 class="text-sm font-medium text-teal-300">Aufgaben heute</h2>${badge}</div>
+      ${rows || `<p class="text-sm text-slate-400">Heute nichts offen. ✓</p>`}${more}`);
+  }
+
+  // ---------- Aktionen ----------
+  function rerender() { if (activeTab === "todo") renderTodo(); else if (activeTab === "start" && typeof renderStart === "function") renderStart(); }
+  window.todoToggleList = function (id) { hidden = hidden.includes(id) ? hidden.filter(x => x !== id) : hidden.concat(id); renderTodo(); };
+  window.todoToggleDone = function () { showDone = !showDone; renderTodo(); };
+  // Nur das Modul "todo" neu holen (nicht alle Module, damit nichts Lokales ueberschrieben wird)
+  window.todoReload = async function () {
+    if (loading) return;
+    msg = "";
+    if (!sbClient || !currentUser) { msg = "Nicht angemeldet."; renderTodo(); return; }
+    loading = true; renderTodo();
+    try {
+      const r = await sbClient.from("user_state").select("payload,updated_at").eq("user_id", currentUser.id).eq("module_key", "todo").maybeSingle();
+      if (r.error) throw new Error(r.error.message);
+      if (r.data && r.data.payload) writeLocal("todo", r.data.payload, r.data.updated_at); else msg = "In der Cloud noch keine Aufgaben.";
+    } catch (e) { msg = "Fehler: " + (e && e.message || e); }
+    loading = false;
+    if (activeTab === "todo") renderTodo();
+  };
+  window.todoStartCard = todoStartCard;
+  window.renderTodo = renderTodo;
+})();
+</script>
+<!-- TODO_V1_END -->
 
 <script id="lifeos-safe-render">
 (function () {
