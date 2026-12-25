@@ -5852,5 +5852,71 @@
   };
 })();
 </script>
+<!-- GARMIN_SYNC_V1 -->
+<script id="garmin-sync-v1">
+(function () {
+  "use strict";
+  let laeuft = false, text = "";
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+
+  function zeichnen() {
+    const b = document.getElementById("gs-btn"), t = document.getElementById("gs-txt");
+    if (b) { b.disabled = laeuft; b.textContent = laeuft ? "Sync läuft …" : "Garmin Sync"; b.style.opacity = laeuft ? "0.6" : "1"; }
+    if (t) t.textContent = text;
+  }
+
+  async function ruf(body) {
+    const r = await sbClient.functions.invoke("garmin-sync", { body });
+    if (r.error) {
+      let m = r.error.message;
+      try { m = (await r.error.context.json()).error || m; } catch (e) {}
+      throw new Error(m);
+    }
+    return r.data;
+  }
+
+  async function starten() {
+    if (laeuft) return;
+    laeuft = true; text = "Wird gestartet …"; zeichnen();
+    try {
+      const start = await ruf({ action: "start" });
+      let id = start.id, fertig = null;
+      for (let i = 0; i < 60 && !fertig; i++) {
+        text = "Läuft, dauert meist 1 bis 2 Minuten."; zeichnen();
+        await pause(6000);
+        const s = await ruf({ action: "status", id, since: start.since });
+        id = s.id || id;
+        if (s.status === "completed") fertig = s.conclusion;
+      }
+      if (!fertig) throw new Error("Dauert zu lange, später nochmals schauen.");
+      if (fertig !== "success") throw new Error("Workflow: " + fertig);
+      const q = await sbClient.from("user_state").select("payload,updated_at")
+        .eq("user_id", currentUser.id).eq("module_key", "body").maybeSingle();
+      if (q.error) throw new Error(q.error.message);
+      if (q.data) writeLocal("body", q.data.payload, q.data.updated_at);
+      text = "Aktualisiert um " + new Date().toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+    } catch (e) {
+      text = "Fehlgeschlagen: " + (e && e.message || e);
+    }
+    laeuft = false;
+    if (activeTab === "start") renderStart(); else zeichnen();
+  }
+
+  const innen = renderStart;
+  renderStart = function () {
+    innen.apply(this, arguments);
+    if (activeTab !== "start" || !sbClient || !currentUser) return;
+    const ziel = document.getElementById("app").firstElementChild;
+    if (!ziel || document.getElementById("gs-btn")) return;
+    const zeile = document.createElement("div");
+    zeile.className = "flex items-center gap-3 flex-wrap";
+    zeile.innerHTML = '<button type="button" id="gs-btn" class="fd-btn" style="min-height:44px"></button><span id="gs-txt" role="status" class="text-xs text-slate-400"></span>';
+    ziel.prepend(zeile);
+    document.getElementById("gs-btn").onclick = starten;
+    zeichnen();
+  };
+  if (activeTab === "start") renderStart();
+})();
+</script>
 </body>
 </html>
