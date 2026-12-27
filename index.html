@@ -4318,7 +4318,7 @@
   const LS_CFG = "lifeosmeta_gemini", LS_CHAT = "lifeosmeta_insight_chat";
   const DAYS = 90, DEFAULT_MODEL = "gemini-3.8-flash", FALLBACK_MODEL = "gemini-3.5-flash-lite";
   // PATCH9_V1: DAYS (90) = aktueller Zustand + Zusammenfassung; CTX_DAYS = was Gemini insgesamt sehen darf
-  const CTX_DAYS = 360;
+  const CTX_DAYS = 3650;
   const MOODN = { super: 4, ok: 3, mittel: 2, muede: 1 };
   const MOODL = ["", "m\u00fcde", "mittel", "gut", "super"];
   // [Name, Einheit, Nachkommastellen]
@@ -4339,7 +4339,7 @@
     "Grundlage sind ausschliesslich die Daten unten (Tagestabelle der letzten Tage, Pr\u00fcfungen, Ausgaben, Messwerte, bereits gefundene Zusammenh\u00e4nge). Erfinde nichts. Fehlt etwas, sag es.",
     "Wenn ich nach Zusammenh\u00e4ngen, Mustern oder Vergleichen frage: rechne es mit dem Code-Werkzeug aus den Tabellendaten nach (Korrelationen, Mittelwerte mit/ohne, verz\u00f6gerte Effekte) und nenne Zahlen, Anzahl Tage (n) und St\u00e4rke.",
     "Die Datenbasis ist begrenzt: weise bei schwachen oder zuf\u00e4lligen Mustern darauf hin. Korrelation ist keine Ursache.",
-    "Zeitfenster: F\u00fcr \u00abwie geht es mir gerade\u00bb, aktuelle Form und Tipps z\u00e4hlen die letzten 30 bis 90 Tage (TAGESTABELLE). ÜBERSICHT, MONATSMITTEL und ÄLTERE TAGE (bis zu 360 Tage, gleiche Spalten, f\u00fcr die Analyse mit der Tabelle zusammenf\u00fcgbar) sind f\u00fcr Vergleiche mit fr\u00fcher, Jahreszeiten, Langzeittrends und Zusammenh\u00e4nge mit mehr Tagen. W\u00e4hle den Zeitraum selbst: kurz f\u00fcr den aktuellen Zustand, lang f\u00fcr Muster, und nenne bei Zahlen den benutzten Zeitraum. Basiswerte wie HRV und Ruhepuls driften \u00fcber ein Jahr: vergleiche aktuelle Werte mit den letzten 90 Tagen und nicht mit dem Jahresschnitt, ausser es geht ausdr\u00fccklich um die Langzeitentwicklung.",
+    "Zeitfenster: F\u00fcr \u00abwie geht es mir gerade\u00bb, aktuelle Form und Tipps z\u00e4hlen die letzten 30 bis 90 Tage (TAGESTABELLE). ÜBERSICHT, MONATSMITTEL und ÄLTERE TAGE Assistent sieht alle Daten,n, f\u00fcr die Analyse mit der Tabelle zusammenf\u00fcgbar) sind f\u00fcr Vergleiche mit fr\u00fcher, Jahreszeiten, Langzeittrends und Zusammenh\u00e4nge mit mehr Tagen. W\u00e4hle den Zeitraum selbst: kurz f\u00fcr den aktuellen Zustand, lang f\u00fcr Muster, und nenne bei Zahlen den benutzten Zeitraum. Basiswerte wie HRV und Ruhepuls driften \u00fcber ein Jahr: vergleiche aktuelle Werte mit den letzten 90 Tagen und nicht mit dem Jahresschnitt, ausser es geht ausdr\u00fccklich um die Langzeitentwicklung.",
     "SCORES: Der Abschnitt SCORES HEUTE enth\u00e4lt die vier Kennzahlen der App (Belastung, Disziplin, Erholung, Bereitschaft) mit Einzelwerten, Gewichten und Formel. Erkl\u00e4re sie genau so, wie die App sie berechnet, rechne sie nicht anders nach und nenne bei \u00abwarum ist X so\u00bb die Einzelteile, die den Wert treiben. Beachte die Abh\u00e4ngigkeiten (Bereitschaft baut auf Erholung und Form auf, das Warnsignal begrenzt sie). Es gibt nur den heutigen Stand: f\u00fcr \u00abwie war es letzte Woche\u00bb nimmst du die Rohwerte der Tabelle und sagst, dass es kein Score-Verlauf ist.",
     "Keine medizinischen Diagnosen oder Behandlungsempfehlungen. Training und Alltag darfst du einordnen und Ideen zum Ausprobieren geben.",
     "Fasse dich kurz (meist unter 150 W\u00f6rter), nutze h\u00f6chstens kurze Listen. Geldbetr\u00e4ge in CHF.",
@@ -4603,7 +4603,7 @@
     });
     const mon = {};
     R.forEach(r => { const k = r.d.slice(0, 7); (mon[k] = mon[k] || []).push(r); });
-    const keys = Object.keys(mon).sort().slice(-13);
+    const keys = Object.keys(mon).sort();
     if (keys.length >= 2) {
       out += "\n\nMONATSMITTEL (\u00d8 pro Tag mit Daten; Summe f\u00fcr Load und Ausgaben; n = Tage im Monat mit Schlaf- oder Trainingsdaten):";
       keys.forEach(k => {
