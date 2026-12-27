@@ -25,7 +25,7 @@ EMAIL = os.environ.get("APP_EMAIL", "HIER_DEINE_EMAIL")
 PASSWORD = os.environ.get("APP_PASSWORD", "HIER_DEIN_PASSWORT")
 TAGE_VOLL = 84      # bei --voll oder beim ersten Mal
 TAGE_NEU = 5        # sonst nur die letzten Tage neu holen
-BEHALTEN_TAGE = int(os.environ.get("BEHALTEN_TAGE", "1000"))  # aeltere Daten werden aus der Cloud entfernt  # HISTORIE_PATCH
+BEHALTEN_TAGE = int(os.environ.get("BEHALTEN_TAGE", "3650"))  # aeltere Daten werden aus der Cloud entfernt  # HISTORIE_PATCH
 # -----------------------------------------------
 
 
