@@ -161,7 +161,8 @@ def main():
         i = args.index("--voll")
         if i + 1 < len(args) and args[i + 1].isdigit():
             tage_voll = int(args[i + 1])
-    tage = tage_voll if (voll or not alt["taeglich"]) else TAGE_NEU
+    wunsch = int(os.environ.get("SYNC_TAGE") or 0)
+    tage = tage_voll if (voll or not alt["taeglich"]) else max(TAGE_NEU, wunsch)
     heute = date.today()
     start = heute - timedelta(days=tage)
     api = anmelden()
