@@ -459,6 +459,7 @@
                   <div class="fd-lbl">Transaktionen <span data-fn="cnt" class="text-slate-500"></span></div>
                   <button data-fn="addTx" type="button" class="fd-btn-p !py-1 !text-xs">+ Buchung hinzufügen</button>
                   <button data-fn="findDup" type="button" class="fd-btn !py-1 !text-xs">Duplikate prüfen</button>
+                  <button data-fn="toggleLimit" type="button" class="fd-btn !py-1 !text-xs text-teal-400">Limit (1500): AUS</button>
                 </div>
                 <label class="text-xs text-slate-400 flex items-center gap-1.5"><input data-fn="all" type="checkbox" checked> Beim Ändern auch Buchungen mit gleichem Buchungstext anpassen</label>
               </div>
@@ -922,7 +923,7 @@
         return { bal, inc, exp, net: inc - exp, f, fa };
       }
 
-      let fntab = "uebersicht", c1, c2, c4, cBudget, searchQ = "", fcat = "", selectedExpenseCategory = EXP[0], selectedBudgetCategory = "Lebensmittel";
+      let fntab = "uebersicht", c1, c2, c4, cBudget, searchQ = "", fcat = "", noTxLimit = true, selectedExpenseCategory = EXP[0], selectedBudgetCategory = "Lebensmittel";
 
       function drawOverviewCharts(f) {
         q$("tt").textContent = "Geldtransfers: " + (cfg.showTransfers ? "an" : "aus");
@@ -1094,7 +1095,8 @@
         });
         q$("cnt").textContent = g.length === f.length ? `(${f.length})` : `(${g.length} von ${f.length})`;
         const showAcc = cfg.acc === "all" && cfg.accounts.length > 1;
-        q$("list").innerHTML = g.slice(0, 1500).map(t => {
+        const displayList = noTxLimit ? g : g.slice(0, 1500);
+        q$("list").innerHTML = displayList.map(t => {
           const cats = t.a < 0 ? EXP : INC, sp = t.sp && t.sp.length, u = esc(uid(t));
           const catCell = sp ? `<button type="button" data-split="${u}" class="text-teal-400 underline text-left">Aufgeteilt: ${esc([...new Set(t.sp.map(p => p.cat || "offen"))].join(", "))}</button>`
             : `<select data-id="${u}" class="border border-slate-700 rounded-md px-2 py-1 bg-slate-900 text-slate-100 ${t.cat ? "" : "text-slate-400"}"><option value="">Ohne Kategorie</option>${cats.map(c => `<option${c === t.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
@@ -1188,6 +1190,14 @@
       q$("catFilter").addEventListener("change", e => { selectedExpenseCategory = e.target.value; renderCategoryDetail(inRange(scoped())); });
       q$("budgetToAnalysis").onclick = () => { selectedExpenseCategory = selectedBudgetCategory; switchFnTab("stat"); renderCategoryDetail(inRange(scoped())); setTimeout(() => q$("catCard")?.scrollIntoView({ behavior: "smooth" }), 50); };
       q$("ruleSearch").addEventListener("input", renderRuleTable);
+      if (q$("toggleLimit")) {
+        q$("toggleLimit").onclick = () => {
+          noTxLimit = !noTxLimit;
+          q$("toggleLimit").textContent = noTxLimit ? "Limit (1500): AUS" : "Limit (1500): AN";
+          q$("toggleLimit").classList.toggle("text-teal-400", noTxLimit);
+          renderList();
+        };
+      }
 
       const drop = q$("drop");
       q$("file").onchange = e => { importFiles([...e.target.files]); e.target.value = ""; };
